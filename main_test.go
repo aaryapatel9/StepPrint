@@ -33,7 +33,7 @@ func TestEdit(t *testing.T) {
 		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
 			t.Fatal(err)
 		}
-		payload, _ := json.Marshal(map[string]any{"session_id": "demo", "hook_event_name": hook, "tool_name": "Edit", "tool_use_id": "edit1", "tool_input": map[string]string{"file_path": path}})
+		payload, _ := json.Marshal(map[string]any{"session_id": "demo", "hook_event_name": hook, "cwd": dir, "tool_name": "apply_patch", "tool_use_id": "edit1", "tool_input": map[string]string{"command": "*** Begin Patch\n*** Update File: sample.txt\n@@\n-old\n+new\n*** End Patch"}})
 		if err := record(strings.NewReader(string(payload)), db, config{}); err != nil {
 			t.Fatal(err)
 		}

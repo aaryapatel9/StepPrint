@@ -110,8 +110,8 @@ func (s *Store) Add(e model.Event) error {
 	defer tx.Rollback()
 	if e.Hook == "PostToolUse" || e.Hook == "PostToolUseFailure" {
 		pre, err := scan(tx.QueryRow(`SELECT id, payload FROM events
-			WHERE session=? AND call_id=? AND hook='PreToolUse' ORDER BY id DESC LIMIT 1`,
-			e.Session, e.CallID))
+			WHERE session=? AND call_id=? AND hook='PreToolUse' AND path=? ORDER BY id DESC LIMIT 1`,
+			e.Session, e.CallID, e.Path))
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}

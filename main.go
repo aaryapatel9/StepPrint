@@ -13,7 +13,7 @@ import (
 
 	"github.com/pmezard/go-difflib/difflib"
 	"github.com/spf13/cobra"
-	"stepprint/internal/claude"
+	"stepprint/internal/codex"
 	"stepprint/internal/privacy"
 	"stepprint/internal/store"
 )
@@ -38,7 +38,7 @@ func record(input io.Reader, db *store.Store, c config) error {
 	if err != nil || len(data) > 16<<20 {
 		return errors.New("invalid or oversized hook")
 	}
-	e, err := claude.Parse(data)
+	events, err := codex.Parse(data)
 	if err != nil {
 		return err
 	}
@@ -46,35 +46,38 @@ func record(input io.Reader, db *store.Store, c config) error {
 	if err != nil {
 		return errors.New("invalid redaction pattern")
 	}
-	e.Repo = git(e.Cwd, "rev-parse", "--show-toplevel")
-	e.Commit = git(e.Cwd, "rev-parse", "--verify", "HEAD")
-	e.Branch = git(e.Cwd, "branch", "--show-current")
-	if e.Path != "" && !filepath.IsAbs(e.Path) && filepath.IsAbs(e.Cwd) {
-		e.Path = filepath.Join(e.Cwd, e.Path)
-	}
-	switch e.Tool {
-	case "Edit", "Write", "NotebookEdit", "MultiEdit":
-		if !filepath.IsAbs(e.Path) {
-			e.Gap = "unresolved path"
-		} else if e.Hook == "PreToolUse" {
-			e.Before, e.Gap = r.Snapshot(e.Path)
-		} else {
-			e.After, e.Gap = r.Snapshot(e.Path)
+	cwd := events[0].Cwd
+	repo := git(cwd, "rev-parse", "--show-toplevel")
+	commit := git(cwd, "rev-parse", "--verify", "HEAD")
+	branch := git(cwd, "branch", "--show-current")
+	for _, e := range events {
+		e.Repo, e.Commit, e.Branch = repo, commit, branch
+		switch e.Tool {
+		case "apply_patch":
+			if e.Gap != "" {
+				break
+			}
+			if !filepath.IsAbs(e.Path) {
+				e.Gap = "unresolved path"
+			} else if e.Hook == "PreToolUse" {
+				e.Before, e.Gap = r.Snapshot(e.Path)
+			} else {
+				e.After, e.Gap = r.Snapshot(e.Path)
+			}
+
 		}
-	case "Bash", "PowerShell":
-		e.Gap = "shell file effects untracked"
+		for _, field := range []*string{&e.Detail, &e.Path, &e.Session, &e.Tool, &e.CallID, &e.Cwd, &e.Repo, &e.Branch, &e.Version, &e.Commit} {
+			*field = r.Mask(*field)
+		}
+		if len(e.Detail) > 4096 {
+			e.Detail = e.Detail[:4096] + " [truncated]"
+			e.Gap = strings.TrimSpace(e.Gap + " output truncated")
+		}
+		if err = db.Add(e); err != nil {
+			return err
+		}
 	}
-	for _, field := range []*string{&e.Detail, &e.Path, &e.Session, &e.Tool, &e.CallID, &e.Cwd, &e.Repo, &e.Branch, &e.Version, &e.Commit} {
-		*field = r.Mask(*field)
-	}
-	if len(e.Detail) > 4096 {
-		e.Detail = e.Detail[:4096] + " [truncated]"
-		e.Gap = strings.TrimSpace(e.Gap + " output truncated")
-	}
-	if err = db.Add(e); err != nil {
-		return err
-	}
-	if e.Hook == "SessionEnd" {
+	if events[0].Hook == "SessionEnd" {
 		return db.Retain(c.Days, c.MaxMB)
 	}
 	return nil
@@ -89,7 +92,7 @@ func hooks() error {
 		return errors.New("install in a simpler path")
 	}
 	groups := map[string]any{}
-	for _, name := range strings.Fields("SessionStart UserPromptSubmit PreToolUse PostToolUse PostToolUseFailure Stop SessionEnd") {
+	for _, name := range strings.Fields("SessionStart UserPromptSubmit PreToolUse PostToolUse PermissionRequest Stop SessionEnd") {
 		groups[name] = []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": fmt.Sprintf("\"%s\" ingest", filepath.ToSlash(exe))}}}}
 	}
 	enc := json.NewEncoder(os.Stdout)
@@ -137,7 +140,7 @@ func run(cmd *cobra.Command, args []string) error {
 		if err != nil {
 			return err
 		}
-		if !strings.HasPrefix(e.Hook, "PostToolUse") || e.Path == "" || e.Tool == "Read" {
+		if !strings.HasPrefix(e.Hook, "PostToolUse") || e.Path == "" || e.Tool != "apply_patch" {
 			return errors.New("choose a completed file edit")
 		}
 		if e.Gap != "" {
@@ -180,7 +183,7 @@ func run(cmd *cobra.Command, args []string) error {
 		}
 	}
 	if cmd.Name() == "show" {
-		fmt.Println("Claude hooks only. Prompt and response text omitted. Shell writes may be missed.")
+		fmt.Println("Codex hooks only. Prompt and response text omitted. Shell writes may be missed.")
 	}
 	return nil
 }
