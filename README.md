@@ -58,11 +58,13 @@ supplies one tool call and a final message without model credentials or credits.
 Codex executes the patch. The test checks both files on disk and their recorded
 diffs, then removes the temporary directory.
 
-On Windows a workspace-write helper can fail and request an unsandboxed retry.
-Noninteractive exec cannot accept a file-change prompt. The test uses the CLI's
-app-server approval channel to allow one retry only for the exact two-file
-fixture. It rejects directory grants and other requests. This exercises the
-approval path and does not establish that sandboxed writes work on every host.
+The test checks that Codex selected workspace-write with approvals set to never.
+It fails on any approval request. On Windows, Python 3.13 creates private
+temporary directories with an OWNER RIGHTS access rule. The restricted token
+could not write to a repository inside that directory on the test machine.
+The test keeps the profile and database private and creates a separate Git
+working directory under the user's temp folder with inherited permissions.
+It removes both directories on exit. No sandbox retry is approved.
 The outer Bash call may lack a completion even when the inner patch succeeds.
 Use the completed apply_patch IDs for diffs.
 

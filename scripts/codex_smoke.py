@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import uuid
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 
@@ -88,35 +89,24 @@ def trust_generated_hooks(cli, repo, env, home, exe):
 
 def run_turn(proc, repo):
     result = request(proc, 3, "thread/start", cwd=str(repo), modelProvider="stepprint_local",
-                     model="local", sandbox="workspace-write", approvalPolicy="on-request",
+                     model="local", sandbox="workspace-write", approvalPolicy="never",
                      ephemeral=True)
+    if result["sandbox"]["type"] != "workspaceWrite" or result["approvalPolicy"] != "never":
+        raise RuntimeError("Codex did not select workspace-write with approvals disabled")
     thread = result["thread"]["id"]
     prompt = "Change red to blue in sample.txt and create second.txt containing ok."
     request(proc, 4, "turn/start", threadId=thread, input=[dict(type="text", text=prompt)])
-    expected = [
-        dict(path=str(repo / "sample.txt"), kind=dict(type="update", move_path=None),
-             diff="@@ -1 +1 @@\n-red\n+blue\n"),
-        dict(path=str(repo / "second.txt"), kind=dict(type="add"), diff="ok\n"),
-    ]
-    changes = None
-    approved = False
     for line in proc.stdout:
         event = json.loads(line)
         method = event.get("method")
         params = event.get("params", {})
         if method == "item/started" and params["item"]["type"] == "fileChange":
-            changes = params["item"]
-        if method == "item/fileChange/requestApproval":
-            # Only the fixed test patch can be retried. Never grant a directory or session.
-            if (approved or not changes or changes["changes"] != expected or
-                    params["itemId"] != changes["id"] or params["threadId"] != thread or
-                    params.get("grantRoot")):
-                raise RuntimeError("Unexpected patch approval request")
-            print("One-time fixture retry:", params.get("reason"))
-            send(proc, id=event["id"], result=dict(decision="accept"))
-            approved = True
-        elif "id" in event and method:
-            raise RuntimeError(f"Unexpected approval request: {method}")
+            paths = [Path(c["path"]) for c in params["item"]["changes"]]
+            if len(paths) != 2 or set(paths) != {repo / "sample.txt", repo / "second.txt"}:
+                raise RuntimeError("Unexpected file changes")
+            print("Codex patch:", [path.name for path in paths])
+        if "id" in event and method:
+            raise RuntimeError(f"Unexpected server request: {method}")
         if method == "turn/completed":
             if params["turn"]["status"] != "completed":
                 raise RuntimeError("Codex turn failed")
@@ -124,12 +114,12 @@ def run_turn(proc, repo):
     raise RuntimeError("Missing turn completion")
 
 
-def smoke(root, server):
+def smoke(root, server, repo):
     exe = Path("stepprint.exe").resolve(strict=True)
     cli = shutil.which("codex.exe")
     if not cli:
         raise RuntimeError("Install Codex CLI for Windows")
-    home, repo = root / "home", root / "repo"
+    home = root / "home"
     home.mkdir()
     subprocess.run(["git", "init", "-q", repo], check=True)
     (repo / "sample.txt").write_bytes(b"red\n")
@@ -174,6 +164,8 @@ trust_level = "trusted"
     timeline = run("show", session)
     print("Recorded", len(timeline.splitlines()), "timeline lines")
     edits = [line.split()[0] for line in timeline.splitlines() if " PostToolUse apply_patch " in line]
+    if "PermissionRequest" in timeline:
+        raise RuntimeError("Expected the first sandboxed write to succeed without approval")
     if len(edits) != 2 or server.calls != 2:
         raise RuntimeError("Expected two completed file events and two local requests")
     for name, content, delta in [("sample.txt", "blue\n", "-red\n+blue\n"),
@@ -189,7 +181,13 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory, HTTPServer(("127.0.0.1", 0), ScriptedProvider) as server:
         server.calls = 0
         threading.Thread(target=server.serve_forever, daemon=True).start()
+        # Python 3.13 creates TemporaryDirectory with an OWNER RIGHTS ACL on
+        # Windows. The restricted Codex token needs the inherited user ACE too.
+        # Keep the private profile separate from the disposable working tree.
+        repo = Path(tempfile.gettempdir()).resolve() / f"stepprint-{uuid.uuid4().hex}"
+        repo.mkdir()
         try:
-            smoke(Path(directory).resolve(), server)
+            smoke(Path(directory).resolve(), server, repo)
         finally:
             server.shutdown()
+            shutil.rmtree(repo)
