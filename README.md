@@ -1,17 +1,18 @@
 # StepPrint
 
-See the steps behind the diff. This early Go CLI records Claude Code hooks locally.
+See the steps behind the diff. StepPrint records Codex CLI hooks locally.
 
-## Try it
+## Try it in one repository
 
-With Go 1.25+ and Git installed, run `go test ./...` and `go build -o stepprint .`
-(use `stepprint.exe` on Windows). Keep the binary at a stable, trusted path.
-Run `./stepprint hooks` and merge the generated hooks into your personal
-`~/.claude/settings.json`, preserving existing hooks. Restart Claude Code.
-This enables recording across projects. Remove the StepPrint entries to stop.
+Install Git and Go 1.25+. Run `go test ./...` and `go build -o stepprint .`
+(use `stepprint.exe` on Windows). Keep the binary at a stable trusted path.
+Run `./stepprint hooks` and merge the JSON into the target repository's
+`.codex/hooks.json`. Preserve existing hooks. Start Codex CLI in the trusted
+repository and review the commands with `/hooks` before enabling them.
+Remove the StepPrint entries to stop recording. Avoid registering them twice.
 
-In a disposable project ask Claude to write a file, edit it again, and run
-a failing command. Then use the session and completed edit IDs printed below.
+In a disposable repository ask Codex to change a text file with apply_patch.
+Use the session ID from list, then the PostToolUse event ID from show.
 
 ```sh
 stepprint list
@@ -21,35 +22,33 @@ stepprint find --path sample.txt
 stepprint purge SESSION
 ```
 
-## Privacy and coverage
+## Coverage
 
-The local SQLite database in ~/.stepprint (override with STEPPRINT_HOME)
-holds sensitive data. Command lines, output and snapshots may include secrets
-even after best-effort masking. Prompt and response bodies are omitted.
-Use config.json there to override defaults, for example
+StepPrint records session boundaries, prompt submission times, tool calls,
+permission requests and stops. For apply_patch it captures a redacted snapshot
+per local path inside the working directory. A move has two paths. Snapshots
+are paired by session, tool call ID and path. An unmatched pre-hook means
+the outcome is unknown. A permission request alone says nothing about approval.
+
+Shell commands may change files without individual edit hooks. Shell exit
+status is reported when available as a numeric exit_code. Missing and empty
+files look alike. Concurrent edits can affect snapshots. Hook delivery is
+synchronous. Ingestion errors leave gaps and do not stop the agent.
+
+## Local data
+
+The SQLite database in ~/.stepprint (override with STEPPRINT_HOME) is sensitive.
+Prompt and assistant message bodies are omitted. Commands, output and file
+copies may contain secrets despite best-effort redaction. Place config.json
+in the data directory to override defaults, for example
 `{"Patterns":["CUSTOM_[A-Z]+"],"Days":30,"MaxMB":512}`.
 SessionEnd checks age and logical payload size. Zero disables each limit.
-Purging removes session rows. Database files may retain allocated space.
+Purging removes rows. SQLite may retain allocated space.
 
-StepPrint observes hook deliveries and cannot block actions or detect log
-tampering. Failed ingestion returns success to Claude and can leave gaps.
-Direct edits use bounded redacted file copies inside SQLite. Missing and
-empty files look alike. Shell scripts, subprocesses and concurrent edits can
-produce unobserved or misattributed changes. Review only trusted sessions.
-Hooks run synchronously. Live agent compatibility is still being evaluated.
+## Verification
 
-## Local Claude Code smoke test
-
-Use Python 3.10+, Git, Claude Code and a local llama.cpp build with a
-tool-capable GGUF model. From the repository root, run in separate terminals:
-
-```sh
-llama-server -m /path/to/model.gguf -a local --host 127.0.0.1 --port 18765 -c 16384 -np 1 --reasoning off --jinja --no-webui
-python scripts/local_smoke.py ./stepprint.exe
-```
-
-Use ./stepprint on Unix. The script uses placeholder credentials and a
-loopback endpoint. It generates temporary hook settings and a separate
-database, permits Read and Edit, and checks both the resulting file and
-the recorded diff. It removes the temporary repository on exit. Model
-tool selection can vary. The CLI must be able to run Git Bash on Windows.
+`go test ./...` uses sample hook payloads and temporary files without a model
+or account. On Windows a disposable Codex CLI session with scripted localhost
+responses delivered lifecycle, shell, permission and pre-patch events. The
+Windows sandbox prevented patch completion. Successful post-edit diffs have
+been tested with fixtures only. See the [Codex hook reference](https://developers.openai.com/codex/hooks/).

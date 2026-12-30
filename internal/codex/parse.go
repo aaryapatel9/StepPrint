@@ -56,6 +56,11 @@ func Parse(data []byte) ([]model.Event, error) {
 	switch e.Tool {
 	case "Bash", "exec_command", "shell", "shell_command", "PowerShell":
 		e.Detail = p.Input.Command
+		// Codex can intercept a shell heredoc and dispatch a separate
+		// apply_patch hook. Keep the patch body out of shell history too.
+		if start, _, ok := strings.Cut(e.Detail, "*** Begin Patch"); ok {
+			e.Detail = strings.TrimSpace(start) + " [patch omitted]"
+		}
 		e.Gap = "shell file effects untracked"
 		if e.Hook == "PostToolUse" {
 			var result struct {

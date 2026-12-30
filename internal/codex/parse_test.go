@@ -46,3 +46,10 @@ func TestPrivacy(t *testing.T) {
 		t.Fatal("empty payload accepted")
 	}
 }
+
+func TestShellPatchPrivacy(t *testing.T) {
+	events, err := Parse([]byte(`{"session_id":"s","hook_event_name":"PreToolUse","tool_name":"Bash","tool_use_id":"c","tool_input":{"command":"apply_patch <<PATCH\n*** Begin Patch\n*** Add File: a\n+private\n*** End Patch\nPATCH"}}`))
+	if err != nil || events[0].Detail != "apply_patch <<PATCH [patch omitted]" {
+		t.Fatal(events, err)
+	}
+}
