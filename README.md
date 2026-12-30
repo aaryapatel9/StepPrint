@@ -47,8 +47,23 @@ Purging removes rows. SQLite may retain allocated space.
 
 ## Verification
 
-`go test ./...` uses sample hook payloads and temporary files without a model
-or account. On Windows a disposable Codex CLI session with scripted localhost
-responses delivered lifecycle, shell, permission and pre-patch events. The
-Windows sandbox prevented patch completion. Successful post-edit diffs have
-been tested with fixtures only. See the [Codex hook reference](https://developers.openai.com/codex/hooks/).
+Run `go test ./...` for sample payloads. For a live Windows integration test,
+build `go build -o stepprint.exe .` and run `python scripts/codex_smoke.py`
+from the repository root. This uses Python 3.10+, Git and codex.exe on PATH.
+Tested with Codex CLI 0.180.0-alpha.5.1. The app-server protocol is experimental.
+
+The test creates a disposable Git repository, Codex home and StepPrint store.
+It trusts only the generated StepPrint hooks there. A scripted loopback provider
+supplies one tool call and a final message without model credentials or credits.
+Codex executes the patch. The test checks both files on disk and their recorded
+diffs, then removes the temporary directory.
+
+On Windows a workspace-write helper can fail and request an unsandboxed retry.
+Noninteractive exec cannot accept a file-change prompt. The test uses the CLI's
+app-server approval channel to allow one retry only for the exact two-file
+fixture. It rejects directory grants and other requests. This exercises the
+approval path and does not establish that sandboxed writes work on every host.
+The outer Bash call may lack a completion even when the inner patch succeeds.
+Use the completed apply_patch IDs for diffs.
+
+[Codex hooks](https://developers.openai.com/codex/hooks/)

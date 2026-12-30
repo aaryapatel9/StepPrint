@@ -1,0 +1,195 @@
+"""Windows integration test using real Codex hooks and scripted loopback responses."""
+
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+
+PATCH = """*** Begin Patch
+*** Update File: sample.txt
+@@
+-red
++blue
+*** Add File: second.txt
++ok
+*** End Patch"""
+
+
+class ScriptedProvider(BaseHTTPRequestHandler):
+    def do_POST(self):
+        if self.path.split("?")[0] != "/v1/responses":
+            self.send_error(404)
+            return
+        self.rfile.read(int(self.headers["Content-Length"]))
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        self.emit("response.created", response=dict(id="resp_test", status="in_progress", output=[]))
+        if self.server.calls == 0:
+            command = f"apply_patch <<'PATCH'\n{PATCH}\nPATCH"
+            item = dict(type="function_call", name="exec_command", call_id="call1",
+                        arguments=json.dumps(dict(cmd=command)))
+        else:
+            item = dict(type="message", role="assistant", content=[dict(type="output_text", text="done")])
+        self.server.calls += 1
+        self.emit("response.output_item.done", output_index=0, item=item)
+        self.emit("response.completed", response=dict(id="resp_test", status="completed", output=[item]))
+
+    def emit(self, event, **fields):
+        data = json.dumps(dict(type=event, **fields))
+        self.wfile.write(f"event: {event}\ndata: {data}\n\n".encode())
+
+
+def send(proc, **message):
+    print(json.dumps(message), file=proc.stdin, flush=True)
+
+
+def request(proc, number, method, **params):
+    send(proc, id=number, method=method, params=params)
+    for line in proc.stdout:
+        reply = json.loads(line)
+        if "id" not in reply:
+            continue
+        if reply["id"] != number or "result" not in reply:
+            raise RuntimeError(reply.get("error", "unexpected server request"))
+        return reply["result"]
+    raise RuntimeError("Codex closed the connection")
+
+
+def start(cli, repo, env):
+    proc = subprocess.Popen([cli, "app-server", "--listen", "stdio://"], cwd=repo, env=env,
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf8")
+    request(proc, 1, "initialize", clientInfo=dict(name="stepprint", version="1"),
+            capabilities=dict(experimentalApi=True))
+    send(proc, method="initialized", params={})
+    return proc
+
+
+def trust_generated_hooks(cli, repo, env, home, exe):
+    proc = start(cli, repo, env)
+    try:
+        hooks = request(proc, 2, "hooks/list", cwds=[str(repo)])["data"][0]["hooks"]
+        with (home / "config.toml").open("a", encoding="utf8") as config:
+            for hook in hooks:
+                if (not Path(hook["sourcePath"]).samefile(home / "hooks.json") or
+                        hook["command"] != f'& "{exe.as_posix()}" ingest'):
+                    raise RuntimeError("Unexpected hook in temporary configuration")
+                config.write(f"[hooks.state.{json.dumps(hook['key'])}]\n")
+                config.write(f"trusted_hash = {json.dumps(hook['currentHash'])}\n")
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+
+
+def run_turn(proc, repo):
+    result = request(proc, 3, "thread/start", cwd=str(repo), modelProvider="stepprint_local",
+                     model="local", sandbox="workspace-write", approvalPolicy="on-request",
+                     ephemeral=True)
+    thread = result["thread"]["id"]
+    prompt = "Change red to blue in sample.txt and create second.txt containing ok."
+    request(proc, 4, "turn/start", threadId=thread, input=[dict(type="text", text=prompt)])
+    expected = [
+        dict(path=str(repo / "sample.txt"), kind=dict(type="update", move_path=None),
+             diff="@@ -1 +1 @@\n-red\n+blue\n"),
+        dict(path=str(repo / "second.txt"), kind=dict(type="add"), diff="ok\n"),
+    ]
+    changes = None
+    approved = False
+    for line in proc.stdout:
+        event = json.loads(line)
+        method = event.get("method")
+        params = event.get("params", {})
+        if method == "item/started" and params["item"]["type"] == "fileChange":
+            changes = params["item"]
+        if method == "item/fileChange/requestApproval":
+            # Only the fixed test patch can be retried. Never grant a directory or session.
+            if (approved or not changes or changes["changes"] != expected or
+                    params["itemId"] != changes["id"] or params["threadId"] != thread or
+                    params.get("grantRoot")):
+                raise RuntimeError("Unexpected patch approval request")
+            print("One-time fixture retry:", params.get("reason"))
+            send(proc, id=event["id"], result=dict(decision="accept"))
+            approved = True
+        elif "id" in event and method:
+            raise RuntimeError(f"Unexpected approval request: {method}")
+        if method == "turn/completed":
+            if params["turn"]["status"] != "completed":
+                raise RuntimeError("Codex turn failed")
+            return thread
+    raise RuntimeError("Missing turn completion")
+
+
+def smoke(root, server):
+    exe = Path("stepprint.exe").resolve(strict=True)
+    cli = shutil.which("codex.exe")
+    if not cli:
+        raise RuntimeError("Install Codex CLI for Windows")
+    home, repo = root / "home", root / "repo"
+    home.mkdir()
+    subprocess.run(["git", "init", "-q", repo], check=True)
+    (repo / "sample.txt").write_bytes(b"red\n")
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(("OPENAI_", "CODEX_", "CHATGPT_"))}
+    env.update(CODEX_HOME=str(home), STEPPRINT_HOME=str(root / "db"), RUST_LOG="error")
+    (home / "hooks.json").write_bytes(subprocess.check_output([exe, "hooks"]))
+    (home / "config.toml").write_text(f"""model_provider = "stepprint_local"
+model = "local"
+sandbox_mode = "workspace-write"
+[windows]
+sandbox = "unelevated"
+[model_providers.stepprint_local]
+name = "StepPrint local"
+base_url = "http://127.0.0.1:{server.server_port}/v1"
+wire_api = "responses"
+requires_openai_auth = false
+request_max_retries = 0
+stream_max_retries = 0
+[features]
+plugins = false
+[analytics]
+enabled = false
+[projects.{json.dumps(str(repo).lower())}]
+trust_level = "trusted"
+""", encoding="utf8")
+    trust_generated_hooks(cli, repo, env, home, exe)
+    proc = start(cli, repo, env)
+    try:
+        session = run_turn(proc, repo)
+    finally:
+        proc.stdin.close()
+        try:
+            proc.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+
+    def run(*args):
+        return subprocess.check_output([exe, *args], env=env, text=True)
+
+    timeline = run("show", session)
+    print("Recorded", len(timeline.splitlines()), "timeline lines")
+    edits = [line.split()[0] for line in timeline.splitlines() if " PostToolUse apply_patch " in line]
+    if len(edits) != 2 or server.calls != 2:
+        raise RuntimeError("Expected two completed file events and two local requests")
+    for name, content, delta in [("sample.txt", "blue\n", "-red\n+blue\n"),
+                                 ("second.txt", "ok\n", "+ok\n")]:
+        diff = next(run("diff", line.split()[0]) for line in timeline.splitlines()
+                    if " PostToolUse apply_patch " in line and name in line)
+        print(diff)
+        if (repo / name).read_text() != content or delta not in diff:
+            raise RuntimeError(f"Incorrect file or diff for {name}")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as directory, HTTPServer(("127.0.0.1", 0), ScriptedProvider) as server:
+        server.calls = 0
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            smoke(Path(directory).resolve(), server)
+        finally:
+            server.shutdown()
