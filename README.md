@@ -37,3 +37,19 @@ Direct edits use bounded redacted file copies inside SQLite. Missing and
 empty files look alike. Shell scripts, subprocesses and concurrent edits can
 produce unobserved or misattributed changes. Review only trusted sessions.
 Hooks run synchronously. Live agent compatibility is still being evaluated.
+
+## Local Claude Code smoke test
+
+Use Python 3.10+, Git, Claude Code and a local llama.cpp build with a
+tool-capable GGUF model. From the repository root, run in separate terminals:
+
+```sh
+llama-server -m /path/to/model.gguf -a local --host 127.0.0.1 --port 18765 -c 16384 -np 1 --reasoning off --jinja --no-webui
+python scripts/local_smoke.py ./stepprint.exe
+```
+
+Use ./stepprint on Unix. The script uses placeholder credentials and a
+loopback endpoint. It generates temporary hook settings and a separate
+database, permits Read and Edit, and checks both the resulting file and
+the recorded diff. It removes the temporary repository on exit. Model
+tool selection can vary. The CLI must be able to run Git Bash on Windows.
