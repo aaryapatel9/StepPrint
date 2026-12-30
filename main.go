@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -52,11 +53,7 @@ func record(input io.Reader, db *store.Store, c config) error {
 	branch := git(cwd, "branch", "--show-current")
 	for _, e := range events {
 		e.Repo, e.Commit, e.Branch = repo, commit, branch
-		switch e.Tool {
-		case "apply_patch":
-			if e.Gap != "" {
-				break
-			}
+		if e.Tool == "apply_patch" && e.Gap == "" && (e.Hook == "PreToolUse" || e.Hook == "PostToolUse") {
 			if !filepath.IsAbs(e.Path) {
 				e.Gap = "unresolved path"
 			} else if e.Hook == "PreToolUse" {
@@ -64,7 +61,6 @@ func record(input io.Reader, db *store.Store, c config) error {
 			} else {
 				e.After, e.Gap = r.Snapshot(e.Path)
 			}
-
 		}
 		for _, field := range []*string{&e.Detail, &e.Path, &e.Session, &e.Tool, &e.CallID, &e.Cwd, &e.Repo, &e.Branch, &e.Version, &e.Commit} {
 			*field = r.Mask(*field)
@@ -91,9 +87,19 @@ func hooks() error {
 	if strings.ContainsAny(exe, "\"$\x60%\r\n") {
 		return errors.New("install in a simpler path")
 	}
+	command := fmt.Sprintf("\"%s\" ingest", filepath.ToSlash(exe))
+	if runtime.GOOS == "windows" {
+		// Codex invokes Windows command hooks in PowerShell. A quoted path
+		// without the call operator is a string expression.
+		command = "& " + command
+	}
 	groups := map[string]any{}
 	for _, name := range strings.Fields("SessionStart UserPromptSubmit PreToolUse PostToolUse PermissionRequest Stop SessionEnd") {
-		groups[name] = []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": fmt.Sprintf("\"%s\" ingest", filepath.ToSlash(exe))}}}}
+		handler := map[string]any{"type": "command", "command": command}
+		if name == "SessionEnd" {
+			handler["timeout"] = 3
+		}
+		groups[name] = []any{map[string]any{"hooks": []any{handler}}}
 	}
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
@@ -169,6 +175,7 @@ func run(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	seen := map[string]bool{}
+	pending := map[[2]string]int64{}
 	for _, e := range events {
 		if cmd.Name() == "list" {
 			if !seen[e.Session] {
@@ -177,12 +184,23 @@ func run(cmd *cobra.Command, args []string) error {
 			seen[e.Session] = true
 			continue
 		}
+		key := [2]string{e.CallID, e.Path}
+		if e.Hook == "PreToolUse" {
+			pending[key] = e.ID
+		} else if e.Hook == "PostToolUse" {
+			delete(pending, key)
+		}
 		fmt.Printf("%d %s %s %s %s %s %s %q\n", e.ID, e.Time, e.Session, e.Hook, e.Tool, e.Status, e.Path, e.Detail)
 		if e.Gap != "" {
 			fmt.Println("  !", e.Gap)
 		}
 	}
 	if cmd.Name() == "show" {
+		for _, e := range events {
+			if pending[[2]string{e.CallID, e.Path}] == e.ID {
+				fmt.Printf("  ! Event %d has no recorded completion. Outcome unknown.\n", e.ID)
+			}
+		}
 		fmt.Println("Codex hooks only. Prompt and response text omitted. Shell writes may be missed.")
 	}
 	return nil

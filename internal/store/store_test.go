@@ -72,3 +72,27 @@ func TestRetention(t *testing.T) {
 		}
 	}
 }
+func TestMultiFileCall(t *testing.T) {
+	db, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, hook := range []string{"PreToolUse", "PostToolUse"} {
+		for _, path := range []string{"a", "b"} {
+			e := model.Event{Session: "s", CallID: "patch", Hook: hook, Path: path, Tool: "apply_patch"}
+			if hook == "PreToolUse" {
+				e.Before = "before " + path
+			}
+			if err := db.Add(e); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, path := range []string{"a", "b"} {
+		rows, err := db.Events("s", path)
+		if err != nil || len(rows) != 2 || rows[1].Before != "before "+path || rows[1].Gap != "" {
+			t.Fatal(rows, err)
+		}
+	}
+}
