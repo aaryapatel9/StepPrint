@@ -1,0 +1,201 @@
+// Package store persists local StepPrint sessions in hook arrival order.
+package store
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	_ "modernc.org/sqlite"
+
+	"stepprint/internal/model"
+)
+
+type Store struct {
+	db *sql.DB
+}
+
+func Open(dir string) (*Store, error) {
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return nil, err
+	}
+	path, err := filepath.Abs(filepath.Join(dir, "stepprint.db"))
+	if err != nil {
+		return nil, err
+	}
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err := file.Close(); err != nil {
+		return nil, err
+	}
+	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(3000)&_pragma=secure_delete(ON)&_txlock=immediate")
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	var version int
+	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err == nil {
+		switch version {
+		case 0:
+			_, err = db.Exec(`
+				BEGIN IMMEDIATE;
+				CREATE TABLE IF NOT EXISTS events (
+					id INTEGER PRIMARY KEY AUTOINCREMENT,
+					session TEXT NOT NULL,
+					path TEXT NOT NULL,
+					call_id TEXT NOT NULL,
+					hook TEXT NOT NULL,
+					created INTEGER NOT NULL,
+					payload BLOB NOT NULL
+				);
+				CREATE INDEX IF NOT EXISTS by_session ON events(session, id);
+				CREATE INDEX IF NOT EXISTS by_path ON events(path, id);
+				CREATE INDEX IF NOT EXISTS by_call ON events(session, call_id, hook, id);
+				PRAGMA user_version = 1;
+				COMMIT;`)
+		case 1:
+		default:
+			err = fmt.Errorf("unsupported StepPrint database version %d", version)
+		}
+	}
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	return &Store{db: db}, nil
+}
+
+func (s *Store) Close() error {
+	return s.db.Close()
+}
+
+type scanner interface {
+	Scan(...any) error
+}
+
+func scan(row scanner) (model.Event, error) {
+	var id int64
+	var data []byte
+	var e model.Event
+	if err := row.Scan(&id, &data); err != nil {
+		return e, err
+	}
+	err := json.Unmarshal(data, &e)
+	e.ID = id
+	return e, err
+}
+
+func (s *Store) Add(e model.Event) error {
+	if e.Session == "" || e.Hook == "" {
+		return errors.New("event requires session and hook")
+	}
+	if e.Time == "" {
+		e.Time = time.Now().UTC().Format(time.RFC3339Nano)
+	}
+	created, err := time.Parse(time.RFC3339Nano, e.Time)
+	if err != nil {
+		return err
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if e.Hook == "PostToolUse" || e.Hook == "PostToolUseFailure" {
+		pre, err := scan(tx.QueryRow(`SELECT id, payload FROM events
+			WHERE session=? AND call_id=? AND hook='PreToolUse' ORDER BY id DESC LIMIT 1`,
+			e.Session, e.CallID))
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if e.CallID != "" && err == nil && pre.Tool == e.Tool && (e.Path == "" || e.Path == pre.Path) {
+			e.Path = pre.Path
+			e.Before = pre.Before
+			if pre.Gap != "" {
+				e.Gap = strings.TrimSpace(e.Gap + " PreToolUse: " + pre.Gap)
+			}
+		} else {
+			e.Gap = strings.TrimSpace(e.Gap + " No matching PreToolUse.")
+		}
+	}
+	data, err := json.Marshal(e)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(`INSERT INTO events(session,path,call_id,hook,created,payload)
+		VALUES(?,?,?,?,?,?)`, e.Session, e.Path, e.CallID, e.Hook, created.Unix(), data)
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Store) Get(id int64) (model.Event, error) {
+	return scan(s.db.QueryRow("SELECT id, payload FROM events WHERE id=?", id))
+}
+
+func (s *Store) Events(session, path string) ([]model.Event, error) {
+	query := "SELECT id, payload FROM events WHERE 1=1"
+	var args []any
+	if session != "" {
+		query += " AND session=?"
+		args = append(args, session)
+	}
+	if path != "" {
+		query += " AND path=?"
+		args = append(args, path)
+	}
+	rows, err := s.db.Query(query+" ORDER BY id", args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var events []model.Event
+	for rows.Next() {
+		e, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		events = append(events, e)
+	}
+	return events, rows.Err()
+}
+
+func (s *Store) Purge(session string) error {
+	if session == "" {
+		return errors.New("purge requires a session")
+	}
+	_, err := s.db.Exec("DELETE FROM events WHERE session=?", session)
+	return err
+}
+
+// Retain removes whole sessions, newest activity first in the retained set.
+// The size budget counts serialized events. SQLite can reuse freed pages.
+func (s *Store) Retain(days, maxMB int) error {
+	if days < 0 || maxMB < 0 {
+		return errors.New("retention limits must be non-negative")
+	}
+	if days == 0 && maxMB == 0 {
+		return nil
+	}
+	cutoff := time.Now().UTC().AddDate(0, 0, -days).Unix()
+	_, err := s.db.Exec(`
+		WITH sessions AS (
+			SELECT session, MAX(id) AS latest, SUM(length(payload)) AS bytes
+			FROM events GROUP BY session HAVING ?=0 OR MAX(created)>=?
+		), ranked AS (
+			SELECT session, SUM(bytes) OVER (ORDER BY latest DESC) AS total
+			FROM sessions
+		)
+		DELETE FROM events WHERE session NOT IN (
+			SELECT session FROM ranked WHERE ?=0 OR total<=?
+		)`, days, cutoff, maxMB, int64(maxMB)*1024*1024)
+	return err
+}

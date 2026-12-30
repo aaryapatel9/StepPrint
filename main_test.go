@@ -1,0 +1,37 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"stepprint/internal/store"
+	"strings"
+	"testing"
+)
+
+func TestEdit(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	path := filepath.Join(dir, "sample.txt")
+	for i, hook := range []string{"PreToolUse", "PostToolUse"} {
+		content := []string{"old", "new"}[i]
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+		payload, _ := json.Marshal(map[string]any{"session_id": "demo", "hook_event_name": hook, "tool_name": "Edit", "tool_use_id": "edit1", "tool_input": map[string]string{"file_path": path}})
+		if err := record(strings.NewReader(string(payload)), db, config{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e, err := db.Get(2)
+	if err != nil || e.Before != "old" || e.After != "new" || e.Gap != "" {
+		t.Fatalf("%+v %v", e, err)
+	}
+}
