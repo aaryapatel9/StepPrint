@@ -9,6 +9,14 @@ import (
 	"testing"
 )
 
+func TestDiffLines(t *testing.T) {
+	for input, want := range map[string]int{"": 0, "red\n": 1, "red\n\n": 2, "blue": 1} {
+		if got := len(diffLines(input)); got != want {
+			t.Errorf("diffLines(%q) produced %d lines, want %d", input, got, want)
+		}
+	}
+}
+
 func TestEdit(t *testing.T) {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {

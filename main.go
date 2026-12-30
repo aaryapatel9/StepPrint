@@ -144,7 +144,7 @@ func run(cmd *cobra.Command, args []string) error {
 			return errors.New(e.Gap)
 		}
 		d, err := difflib.GetUnifiedDiffString(difflib.UnifiedDiff{
-			A: difflib.SplitLines(e.Before), B: difflib.SplitLines(e.After),
+			A: diffLines(e.Before), B: diffLines(e.After),
 			FromFile: "before/" + filepath.Base(e.Path), ToFile: "after/" + filepath.Base(e.Path), Context: 3})
 		fmt.Print(d)
 		return err
@@ -183,6 +183,13 @@ func run(cmd *cobra.Command, args []string) error {
 		fmt.Println("Claude hooks only. Prompt and response text omitted. Shell writes may be missed.")
 	}
 	return nil
+}
+
+func diffLines(content string) []string {
+	if content == "" {
+		return nil
+	}
+	return difflib.SplitLines(strings.TrimSuffix(content, "\n"))
 }
 
 func main() {
