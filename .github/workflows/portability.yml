@@ -23,3 +23,29 @@ jobs:
           cache: false
       - run: go test -count=1 ./...
       - run: go vet ./...
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned Codex CLI
+        shell: bash
+        run: |
+          npm install -g --ignore-scripts @openai/codex@0.180.0
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            native=$(find "$(npm root -g)/@openai/codex" -name codex.exe -print -quit)
+            test -n "$native"
+            dirname "$native" >> "$GITHUB_PATH"
+          fi
+      - name: Exercise Codex with scripted localhost responses
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            codex.exe --version
+            go build -o stepprint.exe .
+          else
+            codex --version
+            go build -o stepprint .
+          fi
+          python -B scripts/codex_smoke.py
