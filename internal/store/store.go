@@ -96,6 +96,28 @@ func scan(row scanner) (model.Event, error) {
 }
 
 func (s *Store) Add(e model.Event) error {
+	return s.AddBatch([]model.Event{e})
+}
+
+// AddBatch commits one hook delivery, including all paths in a patch.
+func (s *Store) AddBatch(events []model.Event) error {
+	if len(events) == 0 {
+		return errors.New("empty hook delivery")
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, e := range events {
+		if err := insertEvent(tx, e); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func insertEvent(tx *sql.Tx, e model.Event) error {
 	if e.Session == "" || e.Hook == "" {
 		return errors.New("event requires session and hook")
 	}
@@ -106,11 +128,6 @@ func (s *Store) Add(e model.Event) error {
 	if err != nil {
 		return err
 	}
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
 	if e.Hook == "PostToolUse" || e.Hook == "PostToolUseFailure" {
 		pre, err := scan(tx.QueryRow(`SELECT id, payload FROM events
 			WHERE session=? AND call_id=? AND hook='PreToolUse' AND path=? ORDER BY id DESC LIMIT 1`,
@@ -139,7 +156,7 @@ func (s *Store) Add(e model.Event) error {
 	if err != nil {
 		return err
 	}
-	return tx.Commit()
+	return nil
 }
 
 func (s *Store) Get(id int64) (model.Event, error) {

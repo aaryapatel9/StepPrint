@@ -146,3 +146,34 @@ if it alone exceeds the limit. Preview first, preferably between recordings.
 The totals measure logical payload bytes. SQLite can reuse pages without
 returning disk space to Windows. Command detail keeps its 4096-byte cap
 plus a truncation marker.
+
+## Crash recovery and hook timing
+
+Each hook delivery commits all its paths in one SQLite transaction. If
+recording stops between deliveries, the timeline can still show unmatched
+starts. The recorder cannot recover events it never received or undo file
+changes. The process-kill test checks SQLite integrity, prior snapshots,
+rollback after the first insert and resumed pairing. It does not simulate
+power loss. Run `go test ./internal/store -run TestCrashRecovery -count=5`.
+
+Build the CLI and run `python -B scripts/bench_hooks.py --samples 30`
+(use `--binary ./stepprint` on Unix). Each disposable Git repo gets one warmup
+pair. Timed pairs alternate order with recording off and on. Each enabled
+action includes two fresh ingest processes, JSON preparation, Git metadata,
+masking and SQLite writes. The harness checks event counts. It excludes Codex
+startup, hook dispatch, network and model time. Edits overwrite 4 KiB files
+directly using synthetic patch headers. The shell fixture launches local
+Python to print ok. Added latency is calculated per pair before summarizing.
+
+Windows local baseline, 30 pairs per workload. Times are median / nearest-rank
+p95 in milliseconds. Storage is mean growth per action after warmup.
+
+| Action | Off | On | Added | Payload bytes | SQLite file bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Shell | 28.93 / 32.65 | 358.23 / 397.26 | 333.66 / 366.25 | 1053 | 1229 |
+| One file | 0.44 / 0.57 | 367.48 / 401.62 | 366.99 / 401.44 | 13557 | 14336 |
+| Five files | 0.81 / 2.31 | 285.26 / 406.74 | 284.42 / 405.87 | 67786 | 71134 |
+
+Use 450 ms added p95 per pair as a provisional regression threshold on this
+machine. Remeasure before comparing machines. The five-file median was lower
+in this run. The scenarios run sequentially and cache state can vary.
