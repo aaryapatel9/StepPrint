@@ -177,3 +177,26 @@ p95 in milliseconds. Storage is mean growth per action after warmup.
 Use 450 ms added p95 per pair as a provisional regression threshold on this
 machine. Remeasure before comparing machines. The five-file median was lower
 in this run. The scenarios run sequentially and cache state can vary.
+
+### Git metadata optimization
+
+Run `python -B scripts/bench_hooks.py --baseline PATH_TO_OLD_BINARY --samples 30`
+with the new binary in the default location or supplied via `--binary`.
+This mode alternates old and new recording in the same working tree with
+separate stores. Both recorders are enabled. Times include the fixture action
+and two hook processes. The Git microbenchmark rotates query order and verifies
+that the combined command matches the original outputs in the fixture.
+
+Windows, Git 2.49.0.windows.1, baseline 3f572a3, 30 measured pairs per workload.
+Median / nearest-rank p95 in ms, excluding warmup.
+
+| Action | Before | After | Median reduction |
+| --- | ---: | ---: | ---: |
+| Shell | 243.76 / 258.70 | 132.04 / 147.85 | 46% |
+| One file | 240.79 / 251.93 | 121.13 / 128.61 | 50% |
+| Five files | 258.38 / 276.58 | 145.87 / 154.46 | 44% |
+
+In the disposable repo the individual median times for root, commit and
+branch were 21.41, 21.83 and 22.14 ms. The combined query took 22.85 ms.
+Each hook still queries Git afresh. New repos without a first commit use
+the separate queries as a fallback. These figures measure one Windows host.
