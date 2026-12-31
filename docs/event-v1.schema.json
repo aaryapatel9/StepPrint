@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "StepPrint SQLite event payload v1",
+  "type": "object",
+  "properties": {
+    "BeforeHash": {
+      "type": "string"
+    },
+    "AfterHash": {
+      "type": "string"
+    },
+    "Session": {
+      "type": "string"
+    },
+    "Hook": {
+      "type": "string"
+    },
+    "Tool": {
+      "type": "string"
+    },
+    "CallID": {
+      "type": "string"
+    },
+    "Path": {
+      "type": "string"
+    },
+    "Detail": {
+      "type": "string"
+    },
+    "Status": {
+      "type": "string"
+    },
+    "Cwd": {
+      "type": "string"
+    },
+    "Version": {
+      "type": "string"
+    },
+    "Before": {
+      "type": "string"
+    },
+    "After": {
+      "type": "string"
+    },
+    "Gap": {
+      "type": "string"
+    },
+    "Time": {
+      "type": "string"
+    },
+    "Repo": {
+      "type": "string"
+    },
+    "Commit": {
+      "type": "string"
+    },
+    "Branch": {
+      "type": "string"
+    },
+    "SchemaVersion": {
+      "const": 1
+    },
+    "ID": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "BeforeHash",
+    "AfterHash",
+    "Session",
+    "Hook",
+    "Tool",
+    "CallID",
+    "Path",
+    "Detail",
+    "Status",
+    "Cwd",
+    "Version",
+    "Before",
+    "After",
+    "Gap",
+    "Time",
+    "Repo",
+    "Commit",
+    "Branch",
+    "SchemaVersion",
+    "ID"
+  ],
+  "additionalProperties": false
+}

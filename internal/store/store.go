@@ -88,6 +88,9 @@ func scan(row scanner) (model.Event, error) {
 		return e, err
 	}
 	err := json.Unmarshal(data, &e)
+	if e.SchemaVersion < 0 || e.SchemaVersion > model.SchemaVersion {
+		return model.Event{}, errors.New("unsupported event schema version")
+	}
 	e.ID = id
 	return e, err
 }
@@ -126,6 +129,7 @@ func (s *Store) Add(e model.Event) error {
 			e.Gap = strings.TrimSpace(e.Gap + " No matching PreToolUse.")
 		}
 	}
+	e.SchemaVersion = model.SchemaVersion
 	data, err := json.Marshal(e)
 	if err != nil {
 		return err

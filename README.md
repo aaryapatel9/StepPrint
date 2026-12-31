@@ -110,3 +110,13 @@ A separate local fixture sends parallel hook processes for two files, then
 withholds a completion and an entire edit. The test requires all three missing
 deliveries to appear by path and phase. Only a known action list can reveal an
 edit for which no hooks arrived.
+
+## Event compatibility
+
+[Event schema v1](docs/event-v1.schema.json) describes the JSON payload in
+SQLite. SchemaVersion is separate from the adapter Version and SQLite user_version.
+The row ID wins over the payload ID when reading. Unversioned events remain
+readable as v0. Missing snapshot metadata stays unknown. Readers reject future
+versions to prevent misleading reviews. A missing shell exit code stays
+exit-unknown. The adapter fixtures in internal/codex/hooks.jsonl cover all
+seven registered hooks and run with go test ./....
