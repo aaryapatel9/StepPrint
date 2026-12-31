@@ -21,6 +21,10 @@ PATCH = """*** Begin Patch
 *** End Patch"""
 
 
+def patch_command(patch):
+    return f"apply_patch <<'PATCH'\n{patch}\nPATCH"
+
+
 class ScriptedProvider(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path.split("?")[0] != "/v1/responses":
@@ -31,9 +35,9 @@ class ScriptedProvider(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
         self.emit("response.created", response=dict(id="resp_test", status="in_progress", output=[]))
-        if self.server.calls == 0:
-            command = f"apply_patch <<'PATCH'\n{PATCH}\nPATCH"
-            item = dict(type="function_call", name="exec_command", call_id="call1",
+        if self.server.calls < len(self.server.commands):
+            command = self.server.commands[self.server.calls]
+            item = dict(type="function_call", name="exec_command", call_id=f"call{self.server.calls+1}",
                         arguments=json.dumps(dict(cmd=command)))
         else:
             item = dict(type="message", role="assistant", content=[dict(type="output_text", text="done")])
@@ -87,7 +91,7 @@ def trust_generated_hooks(cli, repo, env, home, exe):
         proc.wait(timeout=10)
 
 
-def run_turn(proc, repo):
+def run_turn(proc, repo, reversal):
     result = request(proc, 3, "thread/start", cwd=str(repo), modelProvider="stepprint_local",
                      model="local", sandbox="workspace-write", approvalPolicy="never",
                      ephemeral=True)
@@ -95,14 +99,24 @@ def run_turn(proc, repo):
         raise RuntimeError("Codex did not select workspace-write with approvals disabled")
     thread = result["thread"]["id"]
     prompt = "Change red to blue in sample.txt and create second.txt containing ok."
+    if reversal:
+        prompt = "Change red to blue, run exit 1, then restore red in sample.txt."
     request(proc, 4, "turn/start", threadId=thread, input=[dict(type="text", text=prompt)])
+    failure_seen = False
     for line in proc.stdout:
         event = json.loads(line)
         method = event.get("method")
         params = event.get("params", {})
+        if method == "item/completed" and params["item"]["type"] == "commandExecution":
+            item = params["item"]
+            if item.get("exitCode") == 1 and "exit 1" in item["command"]:
+                failure_seen = True
         if method == "item/started" and params["item"]["type"] == "fileChange":
             paths = [Path(c["path"]) for c in params["item"]["changes"]]
-            if len(paths) != 2 or set(paths) != {repo / "sample.txt", repo / "second.txt"}:
+            expected = {repo / "sample.txt"}
+            if not reversal:
+                expected.add(repo / "second.txt")
+            if len(paths) != len(expected) or set(paths) != expected:
                 raise RuntimeError("Unexpected file changes")
             print("Codex patch:", [path.name for path in paths])
         if "id" in event and method:
@@ -110,11 +124,13 @@ def run_turn(proc, repo):
         if method == "turn/completed":
             if params["turn"]["status"] != "completed":
                 raise RuntimeError("Codex turn failed")
+            if reversal and not failure_seen:
+                raise RuntimeError("Codex did not confirm the failing command")
             return thread
     raise RuntimeError("Missing turn completion")
 
 
-def smoke(root, server, repo):
+def smoke(root, server, repo, reversal):
     exe = Path("stepprint.exe").resolve(strict=True)
     cli = shutil.which("codex.exe")
     if not cli:
@@ -123,6 +139,14 @@ def smoke(root, server, repo):
     home.mkdir()
     subprocess.run(["git", "init", "-q", repo], check=True)
     (repo / "sample.txt").write_bytes(b"red\n")
+    server.commands = [patch_command(PATCH)]
+    if reversal:
+        subprocess.run(["git", "add", "sample.txt"], cwd=repo, check=True)
+        subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
+                        "commit", "--no-gpg-sign", "-qm", "Baseline"], cwd=repo, check=True)
+        edit = PATCH.split("*** Add File:")[0] + "*** End Patch"
+        undo = edit.replace("-red\n+blue", "-blue\n+red")
+        server.commands = [patch_command(edit), "exit 1", patch_command(undo)]
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("OPENAI_", "CODEX_", "CHATGPT_"))}
     env.update(CODEX_HOME=str(home), STEPPRINT_HOME=str(root / "db"), RUST_LOG="error")
@@ -149,7 +173,7 @@ trust_level = "trusted"
     trust_generated_hooks(cli, repo, env, home, exe)
     proc = start(cli, repo, env)
     try:
-        session = run_turn(proc, repo)
+        session = run_turn(proc, repo, reversal)
     finally:
         proc.stdin.close()
         try:
@@ -164,6 +188,22 @@ trust_level = "trusted"
     timeline = run("show", session)
     print("Recorded", len(timeline.splitlines()), "timeline lines")
     edits = [line.split()[0] for line in timeline.splitlines() if " PostToolUse apply_patch " in line]
+    if reversal:
+        commands = [line for line in timeline.splitlines() if ' PostToolUse Bash ' in line
+                    and '"exit 1' in line]
+        if len(commands) != 1 or not any(status in commands[0] for status in
+                                         (" Bash failed ", " Bash exit-unknown ")):
+            raise RuntimeError("Incorrect failure reporting: " + timeline)
+        print("Codex exit 1, StepPrint:", commands[0].split()[5])
+        if len(edits) != 2 or server.calls != 4:
+            raise RuntimeError("Expected two edits and four loopback requests")
+        for event, delta in zip(edits, ["-red\n+blue\n", "-blue\n+red\n"]):
+            if delta not in run("diff", event):
+                raise RuntimeError("Missing intermediate edit")
+        if (repo / "sample.txt").read_bytes() != b"red\n" or subprocess.check_output(
+                ["git", "status", "--porcelain"], cwd=repo):
+            raise RuntimeError("Expected clean Git tree")
+        return
     if " PreToolUse Bash " in timeline and " PostToolUse Bash " not in timeline:
         if "Next patch diff IDs: " + ", ".join(edits) + "." not in timeline:
             raise RuntimeError("Missing patch references for the shell wrapper")
@@ -180,7 +220,14 @@ trust_level = "trusted"
             raise RuntimeError(f"Incorrect file or diff for {name}")
 
 
-if __name__ == "__main__":
+def retry_readonly(func, path, info):
+    if not isinstance(info[1], PermissionError) or func is not os.unlink:
+        raise info[1]
+    os.chmod(path, 0o600)
+    func(path)
+
+
+def scenario(reversal):
     with tempfile.TemporaryDirectory() as directory, HTTPServer(("127.0.0.1", 0), ScriptedProvider) as server:
         server.calls = 0
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -190,7 +237,12 @@ if __name__ == "__main__":
         repo = Path(tempfile.gettempdir()).resolve() / f"stepprint-{uuid.uuid4().hex}"
         repo.mkdir()
         try:
-            smoke(Path(directory).resolve(), server, repo)
+            smoke(Path(directory).resolve(), server, repo, reversal)
         finally:
             server.shutdown()
-            shutil.rmtree(repo)
+            shutil.rmtree(repo, onerror=retry_readonly)
+
+
+if __name__ == "__main__":
+    scenario(False)
+    scenario(True)
