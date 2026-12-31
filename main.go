@@ -20,6 +20,8 @@ import (
 	"stepprint/internal/store"
 )
 
+var invalidRule = errors.New("invalid redaction pattern")
+
 type config struct {
 	Patterns    []string
 	Days, MaxMB int
@@ -46,7 +48,7 @@ func record(input io.Reader, db *store.Store, c config) error {
 	}
 	r, err := privacy.New(c.Patterns)
 	if err != nil {
-		return errors.New("invalid redaction pattern")
+		return invalidRule
 	}
 	cwd := events[0].Cwd
 	repo := git(cwd, "rev-parse", "--show-toplevel")
@@ -268,7 +270,11 @@ func main() {
 	}
 	if err := root.Execute(); err != nil {
 		if len(os.Args) > 1 && os.Args[1] == "ingest" {
-			fmt.Fprintln(os.Stderr, "StepPrint could not record this event")
+			if errors.Is(err, invalidRule) {
+				fmt.Fprintln(os.Stderr, "StepPrint skipped this event: invalid redaction pattern in config.json")
+			} else {
+				fmt.Fprintln(os.Stderr, "StepPrint could not record this event")
+			}
 			return
 		}
 		fmt.Fprintln(os.Stderr, err)

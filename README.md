@@ -74,3 +74,15 @@ The second session changes red to blue, runs a command that exits 1, and
 restores red. It verifies both intermediate diffs and a clean Git tree.
 Codex can omit the numeric exit code from the hook even when the app server
 knows it. StepPrint displays `exit-unknown` for such shell completions.
+
+### Privacy checks
+
+Recording skips an event if a custom pattern is invalid. The ingest warning
+omits the pattern and payload. Codex may hide hook stderr, so a skipped event
+can leave a gap with no timeline entry. For delivered edits, show reports
+snapshot exclusions such as sensitive paths, binary files and files over 1 MiB.
+Redaction rules match the original text and overlapping matches are combined.
+
+The Go CLI privacy test scans the local store and surviving temporary files
+after each command. It cannot detect transient files deleted before inspection,
+unrecognized secret formats or copies held by other applications.
