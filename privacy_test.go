@@ -31,12 +31,14 @@ func TestPrivacyCLI(t *testing.T) {
 	for _, key := range []string{"TEMP", "TMP", "TMPDIR", "SQLITE_TMPDIR"} {
 		t.Setenv(key, temp)
 	}
+	t.Setenv("CODEX_HOME", home)
 	configPath := filepath.Join(home, "config.json")
 	write := func(path, content string) {
 		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
+	write(filepath.Join(home, "hooks.json"), string(mustHooks(t, exe)))
 	write(configPath, `{"Patterns":["DEMO_[A-Z]+"]}`)
 	secrets := []string{"sk-FixtureCommand12345", "DEMO_OUTPUT", "ghp_FixtureBefore12345", "DEMO_AFTER", "sk-BoundaryMark12345"}
 	check := func(label string, data []byte) {
@@ -111,6 +113,9 @@ func TestPrivacyCLI(t *testing.T) {
 			t.Fatalf("missing reason for fixture %d", i)
 		}
 	}
+	if !strings.Contains(run("", "doctor"), "OK SQLite") {
+		t.Fatal("doctor failed")
+	}
 	write(configPath, `{"Patterns":["PRIVATE_RULE("]}`)
 	diagnostic := ingest("PreToolUse", "Bash", "bad", "echo never-store-this", "")
 	if !strings.Contains(diagnostic, "invalid redaction pattern") || strings.Contains(diagnostic, "PRIVATE_RULE") {
@@ -118,5 +123,42 @@ func TestPrivacyCLI(t *testing.T) {
 	}
 	if strings.Contains(run("", "show", "privacy"), "never-store-this") {
 		t.Fatal("invalid rules allowed recording")
+	}
+
+	write(configPath, "{}")
+	result := run("", "doctor")
+	if !strings.Contains(result, "Last recording warning:") || !strings.Contains(result, "invalid redaction pattern") || strings.Contains(result, "PRIVATE_RULE") {
+		t.Fatal("missing private warning")
+	}
+}
+
+func mustHooks(t *testing.T, exe string) []byte {
+	data, err := exec.Command(exe, "hooks").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func TestDoctorRejectsMissingHooksAndBadRules(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("CODEX_HOME", dir)
+	if checkHooks(dir, "stepprint") {
+		t.Fatal("missing hook configuration accepted")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"Patterns":["("]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := doctor(dir); err == nil {
+		t.Fatal("invalid configuration passed")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "stepprint.db"), []byte("bad"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, "config.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := doctor(dir); err == nil {
+		t.Fatal("broken database passed")
 	}
 }

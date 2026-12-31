@@ -86,3 +86,15 @@ Redaction rules match the original text and overlapping matches are combined.
 The Go CLI privacy test scans the local store and surviving temporary files
 after each command. It cannot detect transient files deleted before inspection,
 unrecognized secret formats or copies held by other applications.
+
+## Recording health
+
+Run `stepprint doctor` from your repo to check configuration, a rolled-back
+SQLite write and the generated PreToolUse and PostToolUse command entries in
+project or user hooks.json. Review trust with /hooks in Codex. Doctor cannot
+verify actual delivery. A failed check exits nonzero.
+
+Failed ingestion attempts replace last-ingest-warning.json in the data directory
+with only UTC time and a fixed reason. Doctor shows this historical warning even
+after recovery. It has no session identifier. A missing hook or inaccessible
+data directory can leave no warning.

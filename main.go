@@ -90,12 +90,19 @@ func hooks() error {
 	if strings.ContainsAny(exe, "\"$\x60%\r\n") {
 		return errors.New("install in a simpler path")
 	}
+	return hookCommandJSON(exe)
+}
+func hookCommand(exe string) string {
 	command := fmt.Sprintf("\"%s\" ingest", filepath.ToSlash(exe))
 	if runtime.GOOS == "windows" {
 		// Codex invokes Windows command hooks in PowerShell. A quoted path
 		// without the call operator is a string expression.
 		command = "& " + command
 	}
+	return command
+}
+func hookCommandJSON(exe string) error {
+	command := hookCommand(exe)
 	groups := map[string]any{}
 	for _, name := range strings.Fields("SessionStart UserPromptSubmit PreToolUse PostToolUse PermissionRequest Stop SessionEnd") {
 		handler := map[string]any{"type": "command", "command": command}
@@ -109,7 +116,20 @@ func hooks() error {
 	return enc.Encode(map[string]any{"hooks": groups})
 }
 
-func run(cmd *cobra.Command, args []string) error {
+func loadConfig(dir string) (config, error) {
+	c := config{Days: 30, MaxMB: 512}
+	data, err := os.ReadFile(filepath.Join(dir, "config.json"))
+	if err == nil {
+		if json.Unmarshal(data, &c) != nil || c.Days < 0 || c.MaxMB < 0 {
+			return c, errors.New("invalid config.json")
+		}
+	} else if !os.IsNotExist(err) {
+		return c, err
+	}
+	return c, nil
+}
+
+func run(cmd *cobra.Command, args []string) (failure error) {
 	if cmd.Name() == "hooks" {
 		return hooks()
 	}
@@ -121,6 +141,16 @@ func run(cmd *cobra.Command, args []string) error {
 		}
 		dir = filepath.Join(base, ".stepprint")
 	}
+	if cmd.Name() == "doctor" {
+		return doctor(dir)
+	}
+	if cmd.Name() == "ingest" {
+		defer func() {
+			if failure != nil {
+				warn(dir, failure)
+			}
+		}()
+	}
 	db, err := store.Open(dir)
 	if err != nil {
 		return err
@@ -128,13 +158,8 @@ func run(cmd *cobra.Command, args []string) error {
 	defer db.Close()
 	switch cmd.Name() {
 	case "ingest":
-		c := config{Days: 30, MaxMB: 512}
-		data, err := os.ReadFile(filepath.Join(dir, "config.json"))
-		if err == nil {
-			if json.Unmarshal(data, &c) != nil || c.Days < 0 || c.MaxMB < 0 {
-				return errors.New("invalid config.json")
-			}
-		} else if !os.IsNotExist(err) {
+		c, err := loadConfig(dir)
+		if err != nil {
 			return err
 		}
 		return record(os.Stdin, db, c)
@@ -260,7 +285,7 @@ func diffLines(content string) []string {
 
 func main() {
 	root := &cobra.Command{Use: "stepprint", Short: "See the steps behind the diff", SilenceUsage: true, SilenceErrors: true}
-	for _, spec := range []string{"hooks", "ingest", "list", "show SESSION", "diff EVENT", "find", "purge SESSION"} {
+	for _, spec := range []string{"hooks", "doctor", "ingest", "list", "show SESSION", "diff EVENT", "find", "purge SESSION"} {
 		cmd := &cobra.Command{Use: spec, Args: cobra.ExactArgs(len(strings.Fields(spec)) - 1), RunE: run}
 		if spec == "find" {
 			cmd.Flags().String("path", "", "file to investigate")
