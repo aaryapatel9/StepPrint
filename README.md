@@ -31,7 +31,7 @@ are paired by session, tool call ID and path. An unmatched pre-hook means
 the outcome is unknown. A permission request alone says nothing about approval.
 
 Shell commands may change files without individual edit hooks. Shell exit
-status is reported when available as a numeric exit_code. Missing and empty
+status is reported when available as a numeric exit_code. Before and after hashes use SHA-256 over masked text. Missing and empty
 files look alike. Concurrent edits can affect snapshots. Hook delivery is
 synchronous. Ingestion errors leave gaps and do not stop the agent.
 

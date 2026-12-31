@@ -2,6 +2,7 @@
 package privacy
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -49,28 +50,28 @@ func (r *Redactor) Mask(s string) string {
 }
 
 // Snapshot reads one text file. A missing file represents creation or deletion.
-func (r *Redactor) Snapshot(path string) (content, gap string) {
+func (r *Redactor) Snapshot(path string) (content, hash, gap string) {
 	abs, err := filepath.Abs(path)
 	if err != nil || path == "" {
-		return "", "invalid path"
+		return "", "", "invalid path"
 	}
 	name := strings.ToLower(filepath.Base(abs))
 	if name == ".env" || strings.HasPrefix(name, ".env.") || name == ".npmrc" ||
 		name == ".netrc" || name == "credentials" || strings.HasSuffix(name, ".pem") ||
 		strings.HasSuffix(name, ".key") || strings.HasPrefix(name, "id_rsa") || name == "id_ed25519" {
-		return "", "sensitive file"
+		return "", "", "sensitive file"
 	}
 	var original fs.FileInfo
 	for p := abs; ; p = filepath.Dir(p) {
 		info, err := os.Lstat(p)
 		if errors.Is(err, fs.ErrNotExist) {
-			return "", ""
+			return "", "missing", ""
 		}
 		if err != nil {
-			return "", "cannot inspect path"
+			return "", "", "cannot inspect path"
 		}
 		if info.Mode()&fs.ModeSymlink != 0 {
-			return "", "symlink skipped"
+			return "", "", "symlink skipped"
 		}
 		if p == abs {
 			original = info
@@ -80,26 +81,27 @@ func (r *Redactor) Snapshot(path string) (content, gap string) {
 		}
 	}
 	if !original.Mode().IsRegular() {
-		return "", "non-regular file"
+		return "", "", "non-regular file"
 	}
 	if original.Size() > MaxSnapshotBytes {
-		return "", "snapshot too large"
+		return "", "", "snapshot too large"
 	}
 	f, err := os.Open(abs)
 	if err != nil {
-		return "", "cannot open file"
+		return "", "", "cannot open file"
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil || !os.SameFile(original, info) {
-		return "", "file changed during open"
+		return "", "", "file changed during open"
 	}
 	data, err := io.ReadAll(io.LimitReader(f, MaxSnapshotBytes+1))
 	if err != nil || len(data) > MaxSnapshotBytes || int64(len(data)) != info.Size() {
-		return "", "incomplete snapshot"
+		return "", "", "incomplete snapshot"
 	}
 	if !utf8.Valid(data) || strings.IndexByte(string(data), 0) >= 0 {
-		return "", "binary file"
+		return "", "", "binary file"
 	}
-	return r.Mask(string(data)), ""
+	content = r.Mask(string(data))
+	return content, fmt.Sprintf("%x", sha256.Sum256([]byte(content))), ""
 }

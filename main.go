@@ -58,9 +58,9 @@ func record(input io.Reader, db *store.Store, c config) error {
 			if !filepath.IsAbs(e.Path) {
 				e.Gap = "unresolved path"
 			} else if e.Hook == "PreToolUse" {
-				e.Before, e.Gap = r.Snapshot(e.Path)
+				e.Before, e.BeforeHash, e.Gap = r.Snapshot(e.Path)
 			} else {
-				e.After, e.Gap = r.Snapshot(e.Path)
+				e.After, e.AfterHash, e.Gap = r.Snapshot(e.Path)
 			}
 		}
 		for _, field := range []*string{&e.Detail, &e.Path, &e.Session, &e.Tool, &e.CallID, &e.Cwd, &e.Repo, &e.Branch, &e.Version, &e.Commit} {
@@ -156,6 +156,7 @@ func run(cmd *cobra.Command, args []string) error {
 		d, err := difflib.GetUnifiedDiffString(difflib.UnifiedDiff{
 			A: diffLines(e.Before), B: diffLines(e.After),
 			FromFile: "before/" + filepath.Base(e.Path), ToFile: "after/" + filepath.Base(e.Path), Context: 3})
+		fmt.Println(fileState(e))
 		fmt.Print(d)
 		return err
 	}
@@ -229,6 +230,23 @@ func missingCompletion(events []model.Event) string {
 		return fallback
 	}
 	return fmt.Sprintf("Event %d has no shell exit status. Next patch diff IDs: %s.", shell.ID, strings.Join(ids, ", "))
+}
+
+func fileState(e model.Event) string {
+	switch {
+	case e.BeforeHash == "" || e.AfterHash == "":
+		return "File existence unknown (legacy snapshot)"
+	case e.BeforeHash == "missing" && e.AfterHash == "missing":
+		return "Absent before and after"
+	case e.BeforeHash == "missing":
+		return "Created " + filepath.Base(e.Path)
+	case e.AfterHash == "missing":
+		return "Deleted " + filepath.Base(e.Path)
+	case e.BeforeHash == e.AfterHash:
+		return "Stored content unchanged"
+	default:
+		return "Edited " + filepath.Base(e.Path)
+	}
 }
 
 func diffLines(content string) []string {
