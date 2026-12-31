@@ -54,7 +54,8 @@ func record(input io.Reader, db *store.Store, c config) error {
 	repo := git(cwd, "rev-parse", "--show-toplevel")
 	commit := git(cwd, "rev-parse", "--verify", "HEAD")
 	branch := git(cwd, "branch", "--show-current")
-	for _, e := range events {
+	for i := range events {
+		e := &events[i]
 		e.Repo, e.Commit, e.Branch = repo, commit, branch
 		if e.Tool == "apply_patch" && e.Gap == "" && (e.Hook == "PreToolUse" || e.Hook == "PostToolUse") {
 			if !filepath.IsAbs(e.Path) {
@@ -72,9 +73,9 @@ func record(input io.Reader, db *store.Store, c config) error {
 			e.Detail = e.Detail[:4096] + " [truncated]"
 			e.Gap = strings.TrimSpace(e.Gap + " output truncated")
 		}
-		if err = db.Add(e); err != nil {
-			return err
-		}
+	}
+	if err = db.AddBatch(events); err != nil {
+		return err
 	}
 	if events[0].Hook == "SessionEnd" {
 		return db.Retain(c.Days, c.MaxMB)
