@@ -64,6 +64,7 @@ func checkHooks(dir, exe string) bool {
 }
 
 func doctor(dir string) error {
+	reportCLI()
 	failed := false
 	report := func(ok bool, label string) {
 		if ok {
