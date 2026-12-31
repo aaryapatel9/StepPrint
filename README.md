@@ -120,3 +120,12 @@ readable as v0. Missing snapshot metadata stays unknown. Readers reject future
 versions to prevent misleading reviews. A missing shell exit code stays
 exit-unknown. The adapter fixtures in internal/codex/hooks.jsonl cover all
 seven registered hooks and run with go test ./....
+
+## Codex CLI compatibility
+
+Run `stepprint doctor` to compare the CLI on PATH with the exact Windows
+build verified above. A warning is advisory and does not block recording.
+On Windows doctor checks codex.exe, which may differ from an npm wrapper.
+After an upgrade, check `codex.exe --version`, rebuild StepPrint and run
+`python -B scripts/codex_smoke.py` from the repo root. Both scripted sessions
+and the fault fixture must pass before adding a build to the tested list.
