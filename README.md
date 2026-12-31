@@ -129,3 +129,20 @@ On Windows doctor checks codex.exe, which may differ from an npm wrapper.
 After an upgrade, check `codex.exe --version`, rebuild StepPrint and run
 `python -B scripts/codex_smoke.py` from the repo root. Both scripted sessions
 and the fault fixture must pass before adding a build to the tested list.
+
+## Manual cleanup
+
+Run `stepprint cleanup --dry-run` to preview eligible sessions, then
+`stepprint cleanup` to delete them. Each invocation uses the current config
+and database, so new activity between commands can change the plan.
+SessionEnd applies the same policy automatically. Interrupted sessions remain
+eligible even if they never delivered SessionEnd.
+
+Days expires sessions by their latest activity. MaxMB counts serialized
+payloads in MiB, keeping the newest whole sessions by insertion order until
+the first one would exceed the budget. That session and all older sessions
+are removed. Active sessions can be removed, including the newest session
+if it alone exceeds the limit. Preview first, preferably between recordings.
+The totals measure logical payload bytes. SQLite can reuse pages without
+returning disk space to Windows. Command detail keeps its 4096-byte cap
+plus a truncation marker.

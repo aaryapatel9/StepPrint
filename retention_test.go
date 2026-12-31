@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"stepprint/internal/model"
@@ -57,12 +58,24 @@ func TestSessionRemoval(t *testing.T) {
 				t.Fatal("missing initial snapshot")
 			}
 			saved := diff("5")
-			switch mode {
-			case "age":
-				err = db.Retain(1, 0)
-			case "size":
-				err = db.Retain(0, 1)
-			case "purge":
+			if mode != "purge" {
+				policy := map[string]string{"age": `{"Days":1,"MaxMB":0}`, "size": `{"Days":0,"MaxMB":1}`}
+				if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(policy[mode]), 0600); err != nil {
+					t.Fatal(err)
+				}
+				preview, err := exec.Command(exe, "cleanup", "--dry-run").CombinedOutput()
+				if err != nil || !strings.Contains(string(preview), mode+" limit") || !strings.Contains(string(preview), `"lost"`) || strings.Contains(string(preview), "keep") || !strings.Contains(diff("2"), "private-before") {
+					t.Fatal(string(preview), err)
+				}
+				applied, err := exec.Command(exe, "cleanup").CombinedOutput()
+				if err != nil || strings.ReplaceAll(string(preview), "Would remove", "Removed") != string(applied) {
+					t.Fatal(string(applied), err)
+				}
+				again, err := exec.Command(exe, "cleanup").CombinedOutput()
+				if err != nil || !strings.Contains(string(again), "Removed 0 sessions") {
+					t.Fatal(string(again), err)
+				}
+			} else {
 				err = exec.Command(exe, "purge", "lost").Run()
 			}
 			if err != nil {
