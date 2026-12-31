@@ -63,8 +63,8 @@ func Parse(data []byte) ([]model.Event, error) {
 		}
 		e.Gap = "shell file effects untracked"
 		if e.Hook == "PostToolUse" {
-			e.Status="exit-unknown"
- var result struct {
+			e.Status = "exit-unknown"
+			var result struct {
 				Exit   *int   `json:"exit_code"`
 				Output string `json:"output"`
 			}

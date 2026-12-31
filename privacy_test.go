@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -115,6 +117,23 @@ func TestPrivacyCLI(t *testing.T) {
 	}
 	if !strings.Contains(run("", "doctor"), "OK SQLite") {
 		t.Fatal("doctor failed")
+	}
+	db, err := sql.Open("sqlite", filepath.Join(home, "stepprint.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resultRow, err := db.Exec("INSERT INTO events(session,path,call_id,hook,created,payload) VALUES('legacy','sample.txt','legacy','PostToolUse',0,?)", []byte(`{"Session":"legacy","Hook":"PostToolUse","Tool":"apply_patch","Path":"sample.txt","Before":"old [REDACTED]\n","After":"new [REDACTED]\n"}`))
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := resultRow.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := run("", "diff", fmt.Sprint(id))
+	if strings.SplitN(legacy, "\n", 2)[1] != strings.SplitN(diff, "\n", 2)[1] || !strings.Contains(legacy, "unknown") {
+		t.Fatal("legacy diff changed")
 	}
 	write(configPath, `{"Patterns":["PRIVATE_RULE("]}`)
 	diagnostic := ingest("PreToolUse", "Bash", "bad", "echo never-store-this", "")
