@@ -43,10 +43,34 @@ func New(patterns []string) (*Redactor, error) {
 }
 
 func (r *Redactor) Mask(s string) string {
+	// Evaluate every pattern against the original input. Replacing a token
+	// first could prevent a broader custom rule from masking its suffix.
+	var masked []bool
 	for _, rule := range r.rules {
-		s = rule.ReplaceAllLiteralString(s, "[REDACTED]")
+		for _, span := range rule.FindAllStringIndex(s, -1) {
+			if span[0] == span[1] {
+				continue
+			}
+			if masked == nil {
+				masked = make([]bool, len(s))
+			}
+			for i := span[0]; i < span[1]; i++ {
+				masked[i] = true
+			}
+		}
 	}
-	return s
+	if masked == nil {
+		return s
+	}
+	var out strings.Builder
+	for i, hidden := range masked {
+		if !hidden {
+			out.WriteByte(s[i])
+		} else if i == 0 || !masked[i-1] {
+			out.WriteString("[REDACTED]")
+		}
+	}
+	return out.String()
 }
 
 // Snapshot reads one text file. A missing file represents creation or deletion.

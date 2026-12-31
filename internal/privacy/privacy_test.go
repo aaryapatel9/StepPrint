@@ -65,3 +65,12 @@ func TestSnapshot(t *testing.T) {
 		}
 	}
 }
+func TestOverlappingRules(t *testing.T) {
+	r, err := New([]string{"account=sk-[A-Z]+:private"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := r.Mask("account=sk-ABCDEFGH:private"); got != "[REDACTED]" {
+		t.Fatal("partial custom secret persisted")
+	}
+}

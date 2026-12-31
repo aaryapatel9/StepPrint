@@ -97,4 +97,26 @@ func TestPrivacyCLI(t *testing.T) {
 	if !strings.Contains(diff, "-old [REDACTED]") || !strings.Contains(diff, "+new [REDACTED]") {
 		t.Fatal("missing redacted snapshots")
 	}
+
+	for i, fixture := range []struct{ name, body, reason string }{
+		{".env", "DEMO_AFTER", "sensitive file"},
+		{"large.txt", strings.Repeat("x", 1<<20+1), "snapshot too large"},
+		{"binary.dat", "DEMO_AFTER\x00", "binary file"},
+	} {
+		write(filepath.Join(repo, fixture.name), fixture.body)
+		for _, hook := range []string{"PreToolUse", "PostToolUse"} {
+			ingest(hook, "apply_patch", fixture.name, "*** Update File: "+fixture.name, "")
+		}
+		if !strings.Contains(run("", "show", "privacy"), fixture.reason) {
+			t.Fatalf("missing reason for fixture %d", i)
+		}
+	}
+	write(configPath, `{"Patterns":["PRIVATE_RULE("]}`)
+	diagnostic := ingest("PreToolUse", "Bash", "bad", "echo never-store-this", "")
+	if !strings.Contains(diagnostic, "invalid redaction pattern") || strings.Contains(diagnostic, "PRIVATE_RULE") {
+		t.Fatal("unsafe or missing warning")
+	}
+	if strings.Contains(run("", "show", "privacy"), "never-store-this") {
+		t.Fatal("invalid rules allowed recording")
+	}
 }
