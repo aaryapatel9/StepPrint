@@ -163,6 +163,30 @@ func run(cmd *cobra.Command, args []string) (failure error) {
 			return err
 		}
 		return record(os.Stdin, db, c)
+	case "cleanup":
+		c, err := loadConfig(dir)
+		if err != nil {
+			return err
+		}
+		preview, err := cmd.Flags().GetBool("dry-run")
+		if err != nil {
+			return err
+		}
+		plan, err := db.Cleanup(c.Days, c.MaxMB, preview)
+		if err != nil {
+			return err
+		}
+		verb := "Removed"
+		if preview {
+			verb = "Would remove"
+		}
+		var bytes int64
+		for _, item := range plan {
+			fmt.Printf("%s %q (%s limit, %d payload bytes)\n", verb, item.Session, item.Reason, item.Bytes)
+			bytes += item.Bytes
+		}
+		fmt.Printf("%s %d sessions, %d payload bytes. SQLite may reuse pages without shrinking the database file.\n", verb, len(plan), bytes)
+		return nil
 	case "purge":
 		return db.Purge(args[0])
 	case "diff":
@@ -285,8 +309,12 @@ func diffLines(content string) []string {
 
 func main() {
 	root := &cobra.Command{Use: "stepprint", Short: "See the steps behind the diff", SilenceUsage: true, SilenceErrors: true}
-	for _, spec := range []string{"hooks", "doctor", "ingest", "list", "show SESSION", "diff EVENT", "find", "purge SESSION"} {
+	for _, spec := range []string{"hooks", "doctor", "ingest", "list", "cleanup", "show SESSION", "diff EVENT", "find", "purge SESSION"} {
 		cmd := &cobra.Command{Use: spec, Args: cobra.ExactArgs(len(strings.Fields(spec)) - 1), RunE: run}
+		if spec == "cleanup" {
+			cmd.Short = "Apply configured session age and size limits"
+			cmd.Flags().Bool("dry-run", false, "preview eligible sessions without removing events")
+		}
 		if spec == "find" {
 			cmd.Flags().String("path", "", "file to investigate")
 			_ = cmd.MarkFlagRequired("path")

@@ -181,28 +181,68 @@ func (s *Store) Purge(session string) error {
 	return err
 }
 
-// Retain removes whole sessions, newest activity first in the retained set.
-// The size budget counts serialized events. SQLite can reuse freed pages.
+// Retain applies the same policy used by manual cleanup at session end.
 func (s *Store) Retain(days, maxMB int) error {
-	if days < 0 || maxMB < 0 {
-		return errors.New("retention limits must be non-negative")
+	_, err := s.Cleanup(days, maxMB, false)
+	return err
+}
+
+type Removal struct {
+	Session, Reason string
+	Bytes           int64
+}
+
+// Cleanup plans and optionally deletes under the same immediate transaction.
+// Rank by arrival order, but expire only when all activity predates the cutoff.
+func (s *Store) Cleanup(days, maxMB int, preview bool) ([]Removal, error) {
+	if days < 0 || days > 3650000 || maxMB < 0 || int64(maxMB) > ((1<<63)-1)>>20 {
+		return nil, errors.New("retention limits out of range")
 	}
 	if days == 0 && maxMB == 0 {
-		return nil
+		return nil, nil
 	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
 	cutoff := time.Now().UTC().AddDate(0, 0, -days).Unix()
-	_, err := s.db.Exec(`
-		WITH sessions AS (
-			SELECT session, MAX(id) AS latest, SUM(length(payload)) AS bytes
-			FROM events GROUP BY session HAVING ?=0 OR MAX(created)>=?
-		), ranked AS (
-			SELECT session, SUM(bytes) OVER (ORDER BY latest DESC) AS total
-			FROM sessions
-		)
-		DELETE FROM events WHERE session NOT IN (
-			SELECT session FROM ranked WHERE ?=0 OR total<=?
-		)`, days, cutoff, maxMB, int64(maxMB)*1024*1024)
-	return err
+	rows, err := tx.Query("SELECT session,MAX(created),SUM(length(payload)) FROM events GROUP BY session ORDER BY MAX(id) DESC")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var plan []Removal
+	var total int64
+	for rows.Next() {
+		var item Removal
+		var last int64
+		if err := rows.Scan(&item.Session, &last, &item.Bytes); err != nil {
+			return nil, err
+		}
+		if days > 0 && last < cutoff {
+			item.Reason = "age"
+		} else {
+			total += item.Bytes
+			if maxMB == 0 || total <= int64(maxMB)<<20 {
+				continue
+			}
+			item.Reason = "size"
+		}
+		plan = append(plan, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if preview {
+		return plan, nil
+	}
+	for _, item := range plan {
+		if _, err := tx.Exec("DELETE FROM events WHERE session=?", item.Session); err != nil {
+			return nil, err
+		}
+	}
+	return plan, tx.Commit()
 }
 
 // Check exercises the event table without retaining a diagnostic event.

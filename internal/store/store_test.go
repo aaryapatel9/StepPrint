@@ -133,3 +133,34 @@ func TestRetentionDuringRecording(t *testing.T) {
 		t.Fatal(rows, err)
 	}
 }
+
+func TestCleanupMixedLimits(t *testing.T) {
+	db, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, e := range []model.Event{
+		{Session: "small", Hook: "Stop"},
+		{Session: "big", Hook: "Stop", Detail: strings.Repeat("a", 1<<20)},
+		{Session: "expired", Hook: "Stop", Time: "2000-01-01T00:00:00Z", Detail: strings.Repeat("b", 1<<20)},
+		{Session: "current", Hook: "Stop"},
+	} {
+		if err := db.Add(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, preview := range []bool{true, false} {
+		plan, err := db.Cleanup(1, 1, preview)
+		if err != nil || len(plan) != 3 || plan[0].Reason != "age" || plan[1].Reason != "size" || plan[2].Session != "small" || plan[1].Bytes <= 1<<20 {
+			t.Fatal(plan, err)
+		}
+	}
+	if err := db.Retain(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := db.Events("", "")
+	if err != nil || len(rows) != 1 || rows[0].Session != "current" {
+		t.Fatal(rows, err)
+	}
+}
