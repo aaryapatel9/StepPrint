@@ -200,3 +200,14 @@ func (s *Store) Retain(days, maxMB int) error {
 		)`, days, cutoff, maxMB, int64(maxMB)*1024*1024)
 	return err
 }
+
+// Check exercises the event table without retaining a diagnostic event.
+func (s *Store) Check() error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	_, err = tx.Exec("INSERT INTO events(session,path,call_id,hook,created,payload) VALUES('','','','doctor',0,?)", []byte("{}"))
+	return err
+}
