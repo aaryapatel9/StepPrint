@@ -5,6 +5,17 @@ import (
 	"testing"
 )
 
+func TestStableCLI(t *testing.T) {
+	for _, platform := range []string{"linux", "darwin", "windows"} {
+		if !strings.HasPrefix(compatibility("codex-cli 0.180.0", platform), "OK ") {
+			t.Fatal(platform)
+		}
+	}
+	if !strings.Contains(compatibility("codex-cli 0.180.0", "freebsd"), "untested") {
+		t.Fatal("unverified platform")
+	}
+}
+
 func TestCompatibility(t *testing.T) {
 	for _, tc := range []struct{ output, platform, expected string }{
 		{"codex-cli " + testedCLI + "\r\n", "windows", "OK Codex"},

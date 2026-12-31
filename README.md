@@ -50,7 +50,7 @@ Purging removes rows. SQLite may retain allocated space.
 Run `go test ./...` for sample payloads. For a live integration test,
 build `go build -o stepprint.exe .` on Windows or `go build -o stepprint .` on Linux/macOS and run `python scripts/codex_smoke.py`
 from the repository root. This uses Python 3.10+, Git and the native Codex CLI on PATH.
-Tested with Codex CLI 0.180.0-alpha.5.1. The app-server protocol is experimental.
+Tested on Linux, macOS and Windows with Codex CLI 0.180.0. Windows also passed with 0.180.0-alpha.5.1. The app-server protocol is experimental.
 
 The test creates a disposable Git repository, Codex home and StepPrint store.
 It trusts only the generated StepPrint hooks there. A scripted loopback provider
@@ -123,8 +123,8 @@ seven registered hooks and run with go test ./....
 
 ## Codex CLI compatibility
 
-Run `stepprint doctor` to compare the CLI on PATH with the exact Windows
-build verified above. A warning is advisory and does not block recording.
+Run `stepprint doctor` to compare the CLI on PATH with the exact
+builds verified above. A warning is advisory and does not block recording.
 On Windows doctor checks codex.exe, which may differ from an npm wrapper.
 After an upgrade, check `codex.exe --version`, rebuild StepPrint and run
 `python -B scripts/codex_smoke.py` from the repo root. Both scripted sessions
