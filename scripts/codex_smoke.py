@@ -1,4 +1,4 @@
-"""Windows integration test using real Codex hooks and scripted loopback responses."""
+"""Local integration test using real Codex hooks and scripted loopback responses."""
 
 import json
 from capture_report import check_live, fault_cases
@@ -80,10 +80,13 @@ def trust_generated_hooks(cli, repo, env, home, exe):
     proc = start(cli, repo, env)
     try:
         hooks = request(proc, 2, "hooks/list", cwds=[str(repo)])["data"][0]["hooks"]
+        expected_command = ('& ' if os.name == 'nt' else '') + f'"{exe.as_posix()}" ingest'
+        if not hooks:
+            raise RuntimeError("No generated hooks found")
         with (home / "config.toml").open("a", encoding="utf8") as config:
             for hook in hooks:
                 if (not Path(hook["sourcePath"]).samefile(home / "hooks.json") or
-                        hook["command"] != f'& "{exe.as_posix()}" ingest'):
+                        hook["command"] != expected_command):
                     raise RuntimeError("Unexpected hook in temporary configuration")
                 config.write(f"[hooks.state.{json.dumps(hook['key'])}]\n")
                 config.write(f"trusted_hash = {json.dumps(hook['currentHash'])}\n")
@@ -132,10 +135,10 @@ def run_turn(proc, repo, reversal):
 
 
 def smoke(root, server, repo, reversal):
-    exe = Path("stepprint.exe").resolve(strict=True)
-    cli = shutil.which("codex.exe")
+    exe = Path("stepprint.exe" if os.name == "nt" else "stepprint").resolve(strict=True)
+    cli = shutil.which("codex.exe" if os.name == "nt" else "codex")
     if not cli:
-        raise RuntimeError("Install Codex CLI for Windows")
+        raise RuntimeError("Install Codex CLI on PATH")
     home = root / "home"
     home.mkdir()
     subprocess.run(["git", "init", "-q", repo], check=True)
@@ -152,11 +155,12 @@ def smoke(root, server, repo, reversal):
            if not k.startswith(("OPENAI_", "CODEX_", "CHATGPT_"))}
     env.update(CODEX_HOME=str(home), STEPPRINT_HOME=str(root / "db"), RUST_LOG="error")
     (home / "hooks.json").write_bytes(subprocess.check_output([exe, "hooks"]))
+    project = str(repo).lower() if os.name == "nt" else str(repo)
+    platform_settings = '[windows]\nsandbox = "unelevated"' if os.name == "nt" else ""
     (home / "config.toml").write_text(f"""model_provider = "stepprint_local"
 model = "local"
 sandbox_mode = "workspace-write"
-[windows]
-sandbox = "unelevated"
+{platform_settings}
 [model_providers.stepprint_local]
 name = "StepPrint local"
 base_url = "http://127.0.0.1:{server.server_port}/v1"
@@ -168,7 +172,7 @@ stream_max_retries = 0
 plugins = false
 [analytics]
 enabled = false
-[projects.{json.dumps(str(repo).lower())}]
+[projects.{json.dumps(project, ensure_ascii=False)}]
 trust_level = "trusted"
 """, encoding="utf8")
     trust_generated_hooks(cli, repo, env, home, exe)
@@ -238,7 +242,7 @@ def scenario(reversal):
         # Windows. The restricted Codex token needs the inherited user ACE too.
         # Keep the private profile separate from the disposable working tree.
         repo = Path(tempfile.gettempdir()).resolve() / f"stepprint-{uuid.uuid4().hex}"
-        repo.mkdir()
+        repo.mkdir(mode=0o755 if os.name == "nt" else 0o700)
         try:
             smoke(Path(directory).resolve(), server, repo, reversal)
         finally:
