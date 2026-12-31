@@ -98,3 +98,15 @@ Failed ingestion attempts replace last-ingest-warning.json in the data directory
 with only UTC time and a fixed reason. Doctor shows this historical warning even
 after recovery. It has no session identifier. A missing hook or inaccessible
 data directory can leave no warning.
+
+## Capture coverage
+
+The local Codex smoke test counts expected pre/post file deliveries by path
+and phase, including repeat edits. It requires all eight file hooks across
+the two scenarios (a 95% threshold rounded up). Unmatched starts and unknown
+exit codes are reported separately. This measures scripted patch coverage only.
+
+A separate local fixture sends parallel hook processes for two files, then
+withholds a completion and an entire edit. The test requires all three missing
+deliveries to appear by path and phase. Only a known action list can reveal an
+edit for which no hooks arrived.

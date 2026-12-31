@@ -1,6 +1,7 @@
 """Windows integration test using real Codex hooks and scripted loopback responses."""
 
 import json
+from capture_report import check_live, fault_cases
 import os
 from pathlib import Path
 import shutil
@@ -185,6 +186,7 @@ trust_level = "trusted"
     def run(*args):
         return subprocess.check_output([exe, *args], env=env, text=True)
 
+    check_live(env, session, reversal)
     timeline = run("show", session)
     print("Recorded", len(timeline.splitlines()), "timeline lines")
     edits = [line.split()[0] for line in timeline.splitlines() if " PostToolUse apply_patch " in line]
@@ -203,6 +205,7 @@ trust_level = "trusted"
         if (repo / "sample.txt").read_bytes() != b"red\n" or subprocess.check_output(
                 ["git", "status", "--porcelain"], cwd=repo):
             raise RuntimeError("Expected clean Git tree")
+        fault_cases(exe, env, repo)
         return
     if " PreToolUse Bash " in timeline and " PostToolUse Bash " not in timeline:
         if "Next patch diff IDs: " + ", ".join(edits) + "." not in timeline:
