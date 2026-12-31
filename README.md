@@ -69,3 +69,8 @@ The outer Bash call may lack a completion even when the inner patch succeeds.
 Use the completed apply_patch IDs for diffs.
 
 [Codex hooks](https://developers.openai.com/codex/hooks/)
+
+The second session changes red to blue, runs a command that exits 1, and
+restores red. It verifies both intermediate diffs and a clean Git tree.
+Codex can omit the numeric exit code from the hook even when the app server
+knows it. StepPrint displays `exit-unknown` for such shell completions.
