@@ -47,9 +47,9 @@ Purging removes rows. SQLite may retain allocated space.
 
 ## Verification
 
-Run `go test ./...` for sample payloads. For a live Windows integration test,
-build `go build -o stepprint.exe .` and run `python scripts/codex_smoke.py`
-from the repository root. This uses Python 3.10+, Git and codex.exe on PATH.
+Run `go test ./...` for sample payloads. For a live integration test,
+build `go build -o stepprint.exe .` on Windows or `go build -o stepprint .` on Linux/macOS and run `python scripts/codex_smoke.py`
+from the repository root. This uses Python 3.10+, Git and the native Codex CLI on PATH.
 Tested with Codex CLI 0.180.0-alpha.5.1. The app-server protocol is experimental.
 
 The test creates a disposable Git repository, Codex home and StepPrint store.
