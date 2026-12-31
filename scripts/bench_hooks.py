@@ -13,7 +13,29 @@ import tempfile
 from time import perf_counter_ns
 
 
-def measure(binary, directory, files, count):
+def profile_git(repo, count):
+    queries = [
+        ["rev-parse", "--show-toplevel"],
+        ["rev-parse", "--verify", "HEAD"],
+        ["branch", "--show-current"],
+        ["rev-parse", "--show-toplevel", "HEAD", "--abbrev-ref", "HEAD"],
+    ]
+    samples = [[] for _ in queries]
+    for i in range(count + 1):
+        outputs = {}
+        for j in range(len(queries)):
+            index = (i + j) % len(queries)
+            start = perf_counter_ns()
+            outputs[index] = subprocess.check_output(["git", *queries[index]], cwd=repo)
+            if i:
+                samples[index].append((perf_counter_ns() - start) / 1e6)
+        if outputs[3] != outputs[0] + outputs[1] + outputs[2]:
+            raise RuntimeError("Git metadata mismatch")
+    for args, values in zip(queries, samples):
+        print(" ".join(args), f"median {statistics.median(values):.2f} ms p95 {sorted(values)[math.ceil(.95*count)-1]:.2f} ms", flush=True)
+
+
+def measure(binary, directory, files, count, baseline=None):
     repo = directory / "repo"
     subprocess.run(["git", "init", "-q", repo], check=True)
     home = directory / "data"
@@ -25,6 +47,8 @@ def measure(binary, directory, files, count):
     subprocess.run(["git", "add", "."], cwd=repo, check=True)
     subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=local@example.invalid",
                     "commit", "--allow-empty", "-qm", "fixture", "--no-gpg-sign"], cwd=repo, check=True)
+    if not files:
+        profile_git(repo, count)
     patch = "".join(f"*** Update File: {p.name}\n" for p in targets)
     shell = [sys.executable, "-I", "-S", "-c", "print('ok')"]
     tool = "apply_patch" if files else "Bash"
@@ -62,6 +86,27 @@ def measure(binary, directory, files, count):
             rows, size = conn.execute("SELECT count(*),sum(length(payload)) FROM events").fetchone()
         return rows, size, db.stat().st_size
 
+    if baseline:
+        candidate = binary
+        pairs = []
+        for i in range(-1, count):
+            durations = {}
+            for label in (("old", "new") if i % 2 else ("new", "old")):
+                binary = baseline if label == "old" else candidate
+                home = directory / label
+                env["STEPPRINT_HOME"] = str(home)
+                durations[label] = action(True, i)
+            if i >= 0:
+                pairs.append(durations)
+        for label in ("old", "new"):
+            home = directory / label
+            rows, size, allocated = usage()
+            if rows != 2 * max(files, 1) * (count + 1):
+                raise RuntimeError("Unexpected event count")
+            times = sorted(pair[label] for pair in pairs)
+            print(files, label, statistics.median(times), times[math.ceil(count*.95)-1], flush=True)
+        return
+
     action(False, -1)
     action(True, -1)
     initial, payload, disk = usage()
@@ -83,9 +128,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--samples", type=int, default=30)
     parser.add_argument("--binary", type=Path, default=Path("stepprint.exe"))
+    parser.add_argument("--baseline", type=Path, help="interleave two enabled binaries")
     options = parser.parse_args()
     if options.samples < 2:
         parser.error("use at least two samples")
     for files in (0, 1, 5):
         with tempfile.TemporaryDirectory() as directory:
-            measure(options.binary.resolve(strict=True), Path(directory).resolve(), files, options.samples)
+            measure(options.binary.resolve(strict=True), Path(directory).resolve(), files, options.samples,
+                    options.baseline.resolve(strict=True) if options.baseline else None)

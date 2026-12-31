@@ -27,14 +27,36 @@ type config struct {
 	Days, MaxMB int
 }
 
-func git(cwd string, args ...string) string {
+// Resolve metadata afresh on every delivery, including after branch switches.
+func gitContext(cwd string) (repo, commit, branch string) {
 	if cwd == "" {
-		return ""
+		return
 	}
-	cmd := exec.Command("git", args...)
+	cmd := exec.Command("git", "rev-parse", "--show-toplevel", "HEAD", "--abbrev-ref", "HEAD")
 	cmd.Dir = cwd
-	out, _ := cmd.Output()
-	return strings.TrimSpace(string(out))
+	data, err := cmd.Output()
+	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	if len(lines) == 3 && err == nil {
+		repo = strings.TrimSpace(lines[0])
+		commit = strings.TrimSpace(lines[1])
+		branch = strings.TrimSpace(lines[2])
+		if branch == "HEAD" {
+			branch = ""
+		}
+		return
+	}
+	// Unborn branches have a worktree and branch name but no commit.
+	// A non-repository produces no root, so avoid launching more processes.
+	if len(data) == 0 {
+		return
+	}
+	query := func(args ...string) string {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = cwd
+		out, _ := cmd.Output()
+		return strings.TrimSpace(string(out))
+	}
+	return query("rev-parse", "--show-toplevel"), query("rev-parse", "--verify", "HEAD"), query("branch", "--show-current")
 }
 
 func record(input io.Reader, db *store.Store, c config) error {
@@ -51,9 +73,7 @@ func record(input io.Reader, db *store.Store, c config) error {
 		return invalidRule
 	}
 	cwd := events[0].Cwd
-	repo := git(cwd, "rev-parse", "--show-toplevel")
-	commit := git(cwd, "rev-parse", "--verify", "HEAD")
-	branch := git(cwd, "branch", "--show-current")
+	repo, commit, branch := gitContext(cwd)
 	for i := range events {
 		e := &events[i]
 		e.Repo, e.Commit, e.Branch = repo, commit, branch
