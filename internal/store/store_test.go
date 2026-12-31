@@ -96,3 +96,40 @@ func TestMultiFileCall(t *testing.T) {
 		}
 	}
 }
+
+func TestRetentionDuringRecording(t *testing.T) {
+	dir := t.TempDir()
+	writer, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	cleaner, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleaner.Close()
+	add := func(session, stamp, hook string) error {
+		return writer.Add(model.Event{Session: session, Time: stamp, Hook: hook, Tool: "apply_patch", CallID: "c", Path: "x", Before: "red", After: "blue"})
+	}
+	if err := add("expired", "2000-01-01T00:00:00Z", "Stop"); err != nil {
+		t.Fatal(err)
+	}
+	if err := add("active", "", "PreToolUse"); err != nil {
+		t.Fatal(err)
+	}
+	start := make(chan struct{})
+	done := make(chan error, 2)
+	go func() { <-start; done <- cleaner.Retain(1, 1) }()
+	go func() { <-start; done <- add("active", "", "PostToolUse") }()
+	close(start)
+	for range 2 {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := writer.Events("", "")
+	if err != nil || len(rows) != 2 || rows[1].Before != "red" || rows[1].After != "blue" || rows[1].Gap != "" {
+		t.Fatal(rows, err)
+	}
+}
