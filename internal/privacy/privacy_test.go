@@ -38,7 +38,7 @@ func TestSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, "example")
-	if s, gap := r.Snapshot(path); s != "" || gap != "" {
+	if s, _, gap := r.Snapshot(path); s != "" || gap != "" {
 		t.Fatal("expected absent file")
 	}
 	for _, tc := range []struct {
@@ -54,13 +54,13 @@ func TestSnapshot(t *testing.T) {
 		if err := os.WriteFile(file, []byte(tc.body), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if s, gap := r.Snapshot(file); s != tc.want || (gap != "") != tc.blocked {
+		if s, _, gap := r.Snapshot(file); s != tc.want || (gap != "") != tc.blocked {
 			t.Errorf("%s unexpected snapshot length %d gap %q", tc.name, len(s), gap)
 		}
 	}
 	link := filepath.Join(dir, "link")
 	if err := os.Symlink(path, link); err == nil {
-		if s, gap := r.Snapshot(link); s != "" || gap == "" {
+		if s, _, gap := r.Snapshot(link); s != "" || gap == "" {
 			t.Error("followed symlink")
 		}
 	}

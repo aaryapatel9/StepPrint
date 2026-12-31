@@ -64,3 +64,43 @@ func TestMissingCompletion(t *testing.T) {
 		*field = old
 	}
 }
+
+func TestEmptyFileHistory(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	path := filepath.Join(dir, "empty.txt")
+	for i, hook := range []string{"PreToolUse", "PostToolUse", "PreToolUse", "PostToolUse"} {
+		if i == 1 {
+			if err := os.WriteFile(path, nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if i == 3 {
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+		}
+		data, _ := json.Marshal(map[string]any{"session_id": "s", "hook_event_name": hook, "cwd": dir, "tool_name": "apply_patch", "tool_use_id": []string{"create", "remove"}[i/2], "tool_input": map[string]string{"command": "*** Update File: empty.txt"}})
+		if err := record(strings.NewReader(string(data)), db, config{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	created, err := db.Get(2)
+	if err != nil || fileState(created) != "Created empty.txt" || created.AfterHash != "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" {
+		t.Fatal(created, err)
+	}
+	deleted, err := db.Get(4)
+	if err != nil || fileState(deleted) != "Deleted empty.txt" || deleted.BeforeHash != created.AfterHash {
+		t.Fatal(deleted, err)
+	}
+	if !strings.Contains(fileState(model.Event{}), "unknown") {
+		t.Fatal("inferred legacy state")
+	}
+}

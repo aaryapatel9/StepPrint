@@ -118,6 +118,7 @@ func (s *Store) Add(e model.Event) error {
 		if e.CallID != "" && err == nil && pre.Tool == e.Tool && (e.Path == "" || e.Path == pre.Path) {
 			e.Path = pre.Path
 			e.Before = pre.Before
+			e.BeforeHash = pre.BeforeHash
 			if pre.Gap != "" {
 				e.Gap = strings.TrimSpace(e.Gap + " PreToolUse: " + pre.Gap)
 			}
