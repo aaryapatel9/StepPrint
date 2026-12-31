@@ -15,6 +15,7 @@ import (
 	"github.com/pmezard/go-difflib/difflib"
 	"github.com/spf13/cobra"
 	"stepprint/internal/codex"
+	"stepprint/internal/model"
 	"stepprint/internal/privacy"
 	"stepprint/internal/store"
 )
@@ -196,14 +197,38 @@ func run(cmd *cobra.Command, args []string) error {
 		}
 	}
 	if cmd.Name() == "show" {
-		for _, e := range events {
+		for i, e := range events {
 			if pending[[2]string{e.CallID, e.Path}] == e.ID {
-				fmt.Printf("  ! Event %d has no recorded completion. Outcome unknown.\n", e.ID)
+				fmt.Println("  !", missingCompletion(events[i:]))
 			}
 		}
 		fmt.Println("Codex hooks only. Prompt and response text omitted. Shell writes may be missed.")
 	}
 	return nil
+}
+
+// Codex can intercept a patch heredoc and assign the patch its own tool ID.
+// Point to the adjacent patch without inferring a shell exit code.
+func missingCompletion(events []model.Event) string {
+	shell := events[0]
+	fallback := fmt.Sprintf("Event %d has no recorded completion. Outcome unknown.", shell.ID)
+	if len(events) < 2 || shell.Tool != "Bash" || !strings.HasPrefix(shell.Detail, "apply_patch <<") || !strings.HasSuffix(shell.Detail, " [patch omitted]") {
+		return fallback
+	}
+	patch := events[1]
+	if patch.Tool != "apply_patch" || patch.Hook != "PreToolUse" || patch.Session != shell.Session || patch.CallID == "" {
+		return fallback
+	}
+	var ids []string
+	for _, e := range events[2:] {
+		if e.Session == patch.Session && e.CallID == patch.CallID && e.Tool == "apply_patch" && e.Hook == "PostToolUse" && e.Gap == "" && e.Path != "" {
+			ids = append(ids, strconv.FormatInt(e.ID, 10))
+		}
+	}
+	if len(ids) == 0 {
+		return fallback
+	}
+	return fmt.Sprintf("Event %d has no shell exit status. Next patch diff IDs: %s.", shell.ID, strings.Join(ids, ", "))
 }
 
 func diffLines(content string) []string {

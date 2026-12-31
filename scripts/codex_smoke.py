@@ -164,6 +164,9 @@ trust_level = "trusted"
     timeline = run("show", session)
     print("Recorded", len(timeline.splitlines()), "timeline lines")
     edits = [line.split()[0] for line in timeline.splitlines() if " PostToolUse apply_patch " in line]
+    if " PreToolUse Bash " in timeline and " PostToolUse Bash " not in timeline:
+        if "Next patch diff IDs: " + ", ".join(edits) + "." not in timeline:
+            raise RuntimeError("Missing patch references for the shell wrapper")
     if "PermissionRequest" in timeline:
         raise RuntimeError("Expected the first sandboxed write to succeed without approval")
     if len(edits) != 2 or server.calls != 2:

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"stepprint/internal/model"
 	"stepprint/internal/store"
 	"strings"
 	"testing"
@@ -41,5 +42,25 @@ func TestEdit(t *testing.T) {
 	e, err := db.Get(2)
 	if err != nil || e.Before != "old" || e.After != "new" || e.Gap != "" {
 		t.Fatalf("%+v %v", e, err)
+	}
+}
+
+func TestMissingCompletion(t *testing.T) {
+	shell := model.Event{ID: 1, Session: "s", Hook: "PreToolUse", Tool: "Bash", Detail: "apply_patch <<'PATCH' [patch omitted]"}
+	pre := model.Event{Session: "s", Hook: "PreToolUse", Tool: "apply_patch", CallID: "patch", Path: "one"}
+	post := pre
+	post.ID, post.Hook = 7, "PostToolUse"
+	second := post
+	second.ID, second.Path = 8, "two"
+	if got := missingCompletion([]model.Event{shell, pre, post, second}); !strings.Contains(got, "Next patch diff IDs: 7, 8.") {
+		t.Fatal(got)
+	}
+	for _, field := range []*string{&shell.Detail, &pre.CallID, &post.Session, &post.CallID, &post.Gap} {
+		old := *field
+		*field = "unrelated"
+		if got := missingCompletion([]model.Event{shell, pre, post}); !strings.Contains(got, "Outcome unknown") {
+			t.Fatal(got)
+		}
+		*field = old
 	}
 }
