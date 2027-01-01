@@ -265,3 +265,24 @@ gh attestation verify ARCHIVE --repo aaryapatel9/StepPrint --signer-workflow aar
 Check that the source tag in the attestation matches the candidate. Extract
 to a stable location on PATH. GitHub provenance verifies the build origin.
 The candidate lacks Windows Authenticode and macOS notarization.
+
+### Verify an installation from the published RC
+
+The Candidate installation workflow runs on standard public Windows, macOS
+and Linux runners when its workflow or verification script changes. It uses
+GitHub CLI to download the native v1.0.0-rc.1 archive, check the digest and
+verify provenance against the release workflow and source tag. The tests use
+the unpacked executable on PATH in a directory containing spaces. No checkout
+build substitutes for a missing release asset.
+
+The five-minute automated check starts before download and ends at the first
+diff. Git, Python, Go (for platform detection), GitHub CLI and Codex are
+already on PATH. The disposable profile trusts only the generated hooks.
+This timing excludes human review of hook trust, OS security prompts and
+prerequisite installation. A first-time user walkthrough remains a release gate.
+
+To reproduce locally, set GITHUB_REPOSITORY to aaryapatel9/StepPrint, authenticate
+GitHub CLI for public release and attestation reads, and run
+`python -B scripts/verify_install.py` with Python 3.13. The scripted model
+uses localhost. The benchmark runs 30 pairs per workload and reports median
+and p95 added time in milliseconds along with payload and database growth.

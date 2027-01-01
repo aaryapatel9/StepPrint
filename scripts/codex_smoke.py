@@ -247,6 +247,11 @@ trust_level = "trusted"
         diff = next(run("diff", line.split()[0]) for line in timeline.splitlines()
                     if " PostToolUse apply_patch " in line and name in line)
         print(diff)
+        if "STEPPRINT_INSTALL_START" in env:
+            elapsed = monotonic() - float(env.pop("STEPPRINT_INSTALL_START"))
+            print(f"Verified download through first diff: {elapsed:.2f}s")
+            if elapsed >= 300:
+                raise RuntimeError("Five-minute automated target missed")
         print(f"Automated init to diff: {monotonic()-started:.2f}s")
         if (repo / name).read_text() != content or delta not in diff:
             raise RuntimeError(f"Incorrect file or diff for {name}")
