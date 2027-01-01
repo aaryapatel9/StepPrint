@@ -6,10 +6,28 @@ See the steps behind the diff. StepPrint records Codex CLI hooks locally.
 
 Install Git and Go 1.25+. Run `go test ./...` and `go build -o stepprint .`
 (use `stepprint.exe` on Windows). Keep the binary at a stable trusted path.
-Run `./stepprint hooks` and merge the JSON into the target repository's
-`.codex/hooks.json`. Preserve existing hooks. Start Codex CLI in the trusted
-repository and review the commands with `/hooks` before enabling them.
-Remove the StepPrint entries to stop recording. Avoid registering them twice.
+From the project root, preview with `stepprint init --dry-run` and install
+with `stepprint init`. Run `stepprint doctor`, then review the commands
+with `/hooks` in Codex before enabling them. Keep the binary at the same
+location. The generated project commands include its absolute path. Review
+the file before sharing it. Existing hooks are preserved and repeated setup
+at the same path adds no duplicates.
+
+Use `stepprint uninstall --dry-run` and `stepprint uninstall` from that repo
+before moving the executable. This removes matching commands for that binary
+and preserves local session history. An empty hooks object can remain.
+Setup accepts strict JSON and reformats the file when changes are needed.
+For manual setup, `stepprint hooks` still prints the hook configuration.
+
+### Free test packages
+
+On a passing pull request, download the artifact for your OS and architecture
+from the Portability workflow. Unpack the outer GitHub artifact. Check the
+inner archive against its .sha256 file using Get-FileHash on Windows,
+sha256sum -c on Linux or shasum -a 256 -c on macOS. Extract the verified
+archive to a stable location on PATH. CI artifacts expire after seven days.
+The integration test times automated setup through a reviewed diff. It excludes
+download, prerequisites and the time a person takes to review hook trust.
 
 In a disposable repository ask Codex to change a text file with apply_patch.
 Use the session ID from list, then the PostToolUse event ID from show.

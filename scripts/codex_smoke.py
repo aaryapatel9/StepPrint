@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import threading
 import uuid
+from time import monotonic
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 
@@ -85,7 +86,7 @@ def trust_generated_hooks(cli, repo, env, home, exe):
             raise RuntimeError("No generated hooks found")
         with (home / "config.toml").open("a", encoding="utf8") as config:
             for hook in hooks:
-                if (not Path(hook["sourcePath"]).samefile(home / "hooks.json") or
+                if (not Path(hook["sourcePath"]).samefile(repo / ".codex" / "hooks.json") or
                         hook["command"] != expected_command):
                     raise RuntimeError("Unexpected hook in temporary configuration")
                 config.write(f"[hooks.state.{json.dumps(hook['key'])}]\n")
@@ -155,7 +156,20 @@ def smoke(root, server, repo, reversal):
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("OPENAI_", "CODEX_", "CHATGPT_"))}
     env.update(CODEX_HOME=str(home), STEPPRINT_HOME=str(root / "db"), RUST_LOG="error")
-    (home / "hooks.json").write_bytes(subprocess.check_output([exe, "hooks"]))
+    started = monotonic()
+    def setup(*args):
+        return subprocess.check_output([exe, *args], env=env, cwd=repo, text=True)
+
+    config_path = repo / ".codex" / "hooks.json"
+    setup("init", "--dry-run")
+    if config_path.exists():
+        raise RuntimeError("Preview wrote hooks")
+    setup("init")
+    original = config_path.read_bytes()
+    setup("init")
+    if original != config_path.read_bytes():
+        raise RuntimeError("Repeated setup changed the hooks")
+    setup("doctor")
     project = str(repo).lower() if os.name == "nt" else str(repo)
     platform_settings = '[windows]\nsandbox = "unelevated"' if os.name == "nt" else ""
     (home / "config.toml").write_text(f"""model_provider = "stepprint_local"
@@ -191,6 +205,15 @@ trust_level = "trusted"
     def run(*args):
         return subprocess.check_output([exe, *args], env=env, text=True)
 
+    setup("uninstall", "--dry-run")
+    if original != config_path.read_bytes():
+        raise RuntimeError("Uninstall preview changed the hooks")
+    setup("uninstall")
+    # The disposable repo started without a config. Keep the clean-tree
+    # assertion strict by removing only the verified empty fixture.
+    if json.loads(config_path.read_text()) != {"hooks": {}}:
+        raise RuntimeError("Unexpected configuration after uninstall")
+    config_path.unlink()
     check_live(env, session, reversal)
     timeline = run("show", session)
     print("Recorded", len(timeline.splitlines()), "timeline lines")
@@ -224,6 +247,7 @@ trust_level = "trusted"
         diff = next(run("diff", line.split()[0]) for line in timeline.splitlines()
                     if " PostToolUse apply_patch " in line and name in line)
         print(diff)
+        print(f"Automated init to diff: {monotonic()-started:.2f}s")
         if (repo / name).read_text() != content or delta not in diff:
             raise RuntimeError(f"Incorrect file or diff for {name}")
 
