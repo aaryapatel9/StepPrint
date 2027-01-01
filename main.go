@@ -108,10 +108,16 @@ func hooks() error {
 	if err != nil {
 		return err
 	}
-	if strings.ContainsAny(exe, "\"$\x60%\r\n") {
-		return errors.New("install in a simpler path")
+	if err := validateHookPath(exe); err != nil {
+		return err
 	}
 	return hookCommandJSON(exe)
+}
+func validateHookPath(exe string) error {
+	if strings.ContainsAny(exe, "\"$\x60%\r\n") || strings.Contains(exe, "\\") && runtime.GOOS != "windows" {
+		return errors.New("install in a simpler path")
+	}
+	return nil
 }
 func hookCommand(exe string) string {
 	command := fmt.Sprintf("\"%s\" ingest", filepath.ToSlash(exe))
@@ -122,9 +128,9 @@ func hookCommand(exe string) string {
 	}
 	return command
 }
-func hookCommandJSON(exe string) error {
+func hookGroups(exe string) map[string][]any {
 	command := hookCommand(exe)
-	groups := map[string]any{}
+	groups := map[string][]any{}
 	for _, name := range strings.Fields("SessionStart UserPromptSubmit PreToolUse PostToolUse PermissionRequest Stop SessionEnd") {
 		handler := map[string]any{"type": "command", "command": command}
 		if name == "SessionEnd" {
@@ -132,6 +138,10 @@ func hookCommandJSON(exe string) error {
 		}
 		groups[name] = []any{map[string]any{"hooks": []any{handler}}}
 	}
+	return groups
+}
+func hookCommandJSON(exe string) error {
+	groups := hookGroups(exe)
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
 	return enc.Encode(map[string]any{"hooks": groups})
@@ -151,6 +161,13 @@ func loadConfig(dir string) (config, error) {
 }
 
 func run(cmd *cobra.Command, args []string) (failure error) {
+	if cmd.Name() == "init" || cmd.Name() == "uninstall" {
+		preview, err := cmd.Flags().GetBool("dry-run")
+		if err != nil {
+			return err
+		}
+		return configureHooks(cmd.Name() == "uninstall", preview)
+	}
 	if cmd.Name() == "hooks" {
 		return hooks()
 	}
@@ -330,8 +347,12 @@ func diffLines(content string) []string {
 
 func main() {
 	root := &cobra.Command{Use: "stepprint", Short: "See the steps behind the diff", SilenceUsage: true, SilenceErrors: true}
-	for _, spec := range []string{"hooks", "doctor", "ingest", "list", "cleanup", "show SESSION", "diff EVENT", "find", "purge SESSION"} {
+	for _, spec := range []string{"init", "uninstall", "hooks", "doctor", "ingest", "list", "cleanup", "show SESSION", "diff EVENT", "find", "purge SESSION"} {
 		cmd := &cobra.Command{Use: spec, Args: cobra.ExactArgs(len(strings.Fields(spec)) - 1), RunE: run}
+		if spec == "init" || spec == "uninstall" {
+			cmd.Short = "Update StepPrint hooks in this project"
+			cmd.Flags().Bool("dry-run", false, "preview hook changes without writing")
+		}
 		if spec == "cleanup" {
 			cmd.Short = "Apply configured session age and size limits"
 			cmd.Flags().Bool("dry-run", false, "preview eligible sessions without removing events")
