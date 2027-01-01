@@ -53,6 +53,14 @@ jobs:
             export STEPPRINT_RELEASE="$GITHUB_REF_NAME"
           fi
           python -B scripts/package_test.py
+      - name: Verify quickstart against real Codex and loopback
+        shell: bash
+        run: |
+          name=stepprint-quickstart-test
+          if [[ "$RUNNER_OS" == "Windows" ]]; then name=stepprint-quickstart-test.exe; fi
+          go build -o "$name" .
+          export STEPPRINT_TEST_BINARY="$(python -c 'import sys; from pathlib import Path; print(Path(sys.argv[1]).resolve())' "$name")"
+          go test -count=1 -v -run '^Test(DemoCancel|QuickstartCodex)$' .
       - uses: actions/upload-artifact@v4
         with:
           name: stepprint-${{ runner.os }}-${{ runner.arch }}

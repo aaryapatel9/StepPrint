@@ -363,6 +363,17 @@ func main() {
 		}
 		root.AddCommand(cmd)
 	}
+	root.AddCommand(&cobra.Command{Use: "quickstart", Short: "Review a scripted local Codex edit in a temporary project", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
+		exe, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		cli, err := codexCLI()
+		if err != nil {
+			return err
+		}
+		return quickstart(exe, cli, interactiveDemo)
+	}})
 	if err := root.Execute(); err != nil {
 		if len(os.Args) > 1 && os.Args[1] == "ingest" {
 			if errors.Is(err, invalidRule) {
