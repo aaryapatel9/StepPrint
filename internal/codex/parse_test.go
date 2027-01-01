@@ -3,24 +3,62 @@ package codex
 import (
 	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
 func TestPatch(t *testing.T) {
 	cwd := t.TempDir()
-	patch := "*** Begin Patch\n*** Update File: a.txt\n*** Move to: b.txt\n@@\n-private\n+public\n*** Add File: c.txt\n+hello\n*** Delete File: d.txt\n*** End Patch"
-	for _, key := range []string{"command", "patch"} {
-		data, _ := json.Marshal(map[string]any{"cwd": cwd, "session_id": "s", "hook_event_name": "PreToolUse", "tool_name": "apply_patch", "tool_use_id": "c", "tool_input": map[string]string{key: patch}})
-		events, err := Parse(data)
-		if err != nil || len(events) != 4 {
-			t.Fatal(events, err)
-		}
-		for i, name := range []string{"a.txt", "b.txt", "c.txt", "d.txt"} {
-			if events[i].Path != filepath.Join(cwd, name) || events[i].Detail != "" {
-				t.Fatal(events[i])
-			}
+	check := func(t *testing.T, patch string, names ...string) {
+		t.Helper()
+		for _, key := range []string{"command", "patch"} {
+			t.Run(key, func(t *testing.T) {
+				data, err := json.Marshal(map[string]any{
+					"cwd": cwd, "session_id": "s", "hook_event_name": "PreToolUse",
+					"tool_name": "apply_patch", "tool_use_id": "c", "tool_input": map[string]string{key: patch},
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				events, err := Parse(data)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(events) != len(names) {
+					t.Fatalf("got %d events, want %d", len(events), len(names))
+				}
+				for i, name := range names {
+					if want := filepath.Join(cwd, name); events[i].Path != want {
+						t.Errorf("event %d: path = %q, want %q", i, events[i].Path, want)
+					}
+					if events[i].Detail != "" {
+						t.Errorf("event %d: expected empty patch detail", i)
+					}
+				}
+			})
 		}
 	}
+
+	t.Run("move add delete", func(t *testing.T) {
+		patch := "*** Begin Patch\n*** Update File: a.txt\n*** Move to: b.txt\n@@\n-private\n+public\n*** Add File: c.txt\n+hello\n*** Delete File: d.txt\n*** End Patch"
+		check(t, patch, "a.txt", "b.txt", "c.txt", "d.txt")
+	})
+
+	t.Run("CRLF repeated paths", func(t *testing.T) {
+		patch := strings.Join([]string{
+			"*** Begin Patch",
+			"*** Update File: notes/release plan.md",
+			"@@", "-draft", "+review",
+			"*** Add File: agenda.txt",
+			"+meeting",
+			"*** Update File: notes/release plan.md",
+			"@@", "-review", "+approved",
+			"*** Update File: ./notes/release plan.md",
+			"@@", "-approved", "+published",
+			"*** End Patch",
+		}, "\r\n")
+		check(t, patch, filepath.Join("notes", "release plan.md"), "agenda.txt")
+	})
 }
 
 func TestShell(t *testing.T) {
