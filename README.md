@@ -124,6 +124,33 @@ stepprint find --path sample.txt
 stepprint purge SESSION
 ```
 
+### Investigate a file by name
+
+If you know the file name but not the session, start with `find`. The example
+below is illustrative (synthetic data, not a real session). Check the actual
+flags with `go run . find --help` and `go run . diff --help`.
+
+```sh
+$ stepprint find --path /tmp/demo/sample.txt
+4 2026-01-02T10:00:00Z demo PreToolUse apply_patch pending /tmp/demo/sample.txt "Update sample.txt"
+5 2026-01-02T10:00:00Z demo PostToolUse apply_patch completed /tmp/demo/sample.txt "Update sample.txt"
+$ stepprint diff 5
+Edited sample.txt
+--- before/sample.txt
++++ after/sample.txt
+@@ -1 +1 @@
+-blue
++green
+```
+
+The same event ID (`5`) appears in both commands: `find` locates the completed
+`PostToolUse` edit, and `diff` shows that event's before/after snapshot. An
+incomplete edit is one StepPrint cannot pair into a known before/after state
+(for example, a `PreToolUse` with no matching `PostToolUse`, or a gap such as
+`No matching PreToolUse.`). In that case the outcome is unknown, so there is no
+reliable diff to review. Keep session data private; use only synthetic examples
+when sharing.
+
 ## Coverage
 
 StepPrint records session boundaries, prompt submission times, tool calls,
