@@ -349,15 +349,25 @@ func main() {
 	root := &cobra.Command{Use: "stepprint", Short: "See the steps behind the diff", SilenceUsage: true, SilenceErrors: true}
 	for _, spec := range []string{"init", "uninstall", "hooks", "doctor", "ingest", "list", "cleanup", "show SESSION", "diff EVENT", "find", "purge SESSION"} {
 		cmd := &cobra.Command{Use: spec, Args: cobra.ExactArgs(len(strings.Fields(spec)) - 1), RunE: run}
-		if spec == "init" || spec == "uninstall" {
+		switch cmd.Name() {
+		case "init", "uninstall":
 			cmd.Short = "Update StepPrint hooks in this project"
 			cmd.Flags().Bool("dry-run", false, "preview hook changes without writing")
-		}
-		if spec == "cleanup" {
+		case "cleanup":
 			cmd.Short = "Apply configured session age and size limits"
 			cmd.Flags().Bool("dry-run", false, "preview eligible sessions without removing events")
-		}
-		if spec == "find" {
+		case "list":
+			cmd.Short = "List recorded sessions and their IDs"
+			cmd.Example = "  stepprint list"
+		case "show":
+			cmd.Short = "Show events for a session ID"
+			cmd.Example = "  stepprint show demo"
+		case "diff":
+			cmd.Short = "Show the diff for a completed edit by event ID"
+			cmd.Example = "  stepprint diff 2"
+		case "find":
+			cmd.Short = "Find events for a file across sessions"
+			cmd.Example = "  stepprint find --path color.txt"
 			cmd.Flags().String("path", "", "file to investigate")
 			_ = cmd.MarkFlagRequired("path")
 		}
