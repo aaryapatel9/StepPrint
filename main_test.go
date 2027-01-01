@@ -8,12 +8,28 @@ import (
 	"stepprint/internal/store"
 	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
 )
 
 func TestDiffLines(t *testing.T) {
 	for input, want := range map[string]int{"": 0, "red\n": 1, "red\n\n": 2, "blue": 1} {
 		if got := len(diffLines(input)); got != want {
 			t.Errorf("diffLines(%q) produced %d lines, want %d", input, got, want)
+		}
+	}
+}
+
+func TestFindRejectsBlankPath(t *testing.T) {
+	t.Setenv("STEPPRINT_HOME", t.TempDir())
+	for _, path := range []string{"", " \t "} {
+		cmd := &cobra.Command{Use: "find", RunE: run, SilenceUsage: true, SilenceErrors: true}
+		cmd.Flags().String("path", "", "file to investigate")
+		cmd.SetArgs([]string{"--path", path})
+		err := cmd.Execute()
+		const want = "--path must not be empty or whitespace-only"
+		if err == nil || err.Error() != want {
+			t.Errorf("find --path %q returned %v, want %q", path, err, want)
 		}
 	}
 }
