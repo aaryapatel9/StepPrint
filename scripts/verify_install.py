@@ -1,6 +1,7 @@
 """Verify and exercise the actual release candidate in a clean install directory."""
 import hashlib
 import os
+import platform
 from pathlib import Path
 import shutil
 import subprocess
@@ -15,7 +16,9 @@ def install(root):
     started = time.monotonic()
     tag = "v1.0.0-rc.1"
     repository = os.environ["GITHUB_REPOSITORY"]
-    system, arch = subprocess.check_output(["go", "env", "GOOS", "GOARCH"], text=True).split()
+    system = platform.system().lower()
+    arch = {"x86_64": "amd64", "amd64": "amd64", "arm64": "arm64",
+            "aarch64": "arm64"}[platform.machine().lower()]
     windows = system == "windows"
     suffix = "zip" if windows else "tar.gz"
     archive = root / f"stepprint-{tag}-{system}-{arch}.{suffix}"

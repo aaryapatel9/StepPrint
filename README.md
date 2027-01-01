@@ -276,7 +276,7 @@ the unpacked executable on PATH in a directory containing spaces. No checkout
 build substitutes for a missing release asset.
 
 The five-minute automated check starts before download and ends at the first
-diff. Git, Python, Go (for platform detection), GitHub CLI and Codex are
+diff. Git, Python, GitHub CLI and Codex are
 already on PATH. The disposable profile trusts only the generated hooks.
 This timing excludes human review of hook trust, OS security prompts and
 prerequisite installation. A first-time user walkthrough remains a release gate.
