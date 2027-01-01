@@ -1,0 +1,25 @@
+name: Propose a scoped contribution
+description: Who would this help?
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: Use invented data only. Report security problems privately through the Security tab.
+  - type: textarea
+    id: field_0
+    attributes:
+      label: Who would this help?
+    validations:
+      required: true
+  - type: textarea
+    id: field_1
+    attributes:
+      label: Which files would you change?
+    validations:
+      required: true
+  - type: textarea
+    id: field_2
+    attributes:
+      label: How would a reviewer verify the change?
+    validations:
+      required: true

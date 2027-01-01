@@ -1,0 +1,25 @@
+name: Suggest a review improvement
+description: What decision are you trying to make?
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: Use invented data only. Report security problems privately through the Security tab.
+  - type: textarea
+    id: field_0
+    attributes:
+      label: What decision are you trying to make?
+    validations:
+      required: true
+  - type: textarea
+    id: field_1
+    attributes:
+      label: What is missing from the current timeline?
+    validations:
+      required: true
+  - type: textarea
+    id: field_2
+    attributes:
+      label: What should a successful review look like?
+    validations:
+      required: true
