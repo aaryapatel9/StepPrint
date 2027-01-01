@@ -338,3 +338,14 @@ GitHub CLI for public release and attestation reads, and run
 `python -B scripts/verify_install.py` with Python 3.13. The scripted model
 uses localhost. The benchmark runs 30 pairs per workload and reports median
 and p95 added time in milliseconds along with payload and database growth.
+
+## Contributors
+
+Thank you to everyone who has contributed code, tests, docs, and feedback to StepPrint!
+
+- [@aaryapatel9](https://github.com/aaryapatel9)
+- [@med4ka](https://github.com/med4ka)
+- [@gavloz-dev](https://github.com/gavloz-dev)
+- [@sahinlokman](https://github.com/sahinlokman)
+
+See the full list on the [contributors graph](https://github.com/aaryapatel9/StepPrint/graphs/contributors).
