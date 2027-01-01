@@ -65,6 +65,41 @@ func TestMissingCompletion(t *testing.T) {
 	}
 }
 
+func TestFileState(t *testing.T) {
+	// SHA-256 of empty content; unlike "missing" or an absent legacy hash,
+	// this represents a file that exists.
+	const emptyHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+	const contentHash = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+	tests := []struct {
+		name, before, after, want string
+	}{
+		{"both missing", "missing", "missing", "Absent before and after"},
+		{"create empty", "missing", emptyHash, "Created sample.txt"},
+		{"delete empty", emptyHash, "missing", "Deleted sample.txt"},
+		{"empty unchanged", emptyHash, emptyHash, "Stored content unchanged"},
+		{"content unchanged", contentHash, contentHash, "Stored content unchanged"},
+		{"add content", emptyHash, contentHash, "Edited sample.txt"},
+		{"clear content", contentHash, emptyHash, "Edited sample.txt"},
+		{"legacy both unknown", "", "", "File existence unknown (legacy snapshot)"},
+		{"legacy before missing", "", "missing", "File existence unknown (legacy snapshot)"},
+		{"legacy after missing", "missing", "", "File existence unknown (legacy snapshot)"},
+		{"legacy before empty", "", emptyHash, "File existence unknown (legacy snapshot)"},
+		{"legacy after empty", emptyHash, "", "File existence unknown (legacy snapshot)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := model.Event{
+				Path:       filepath.Join("project", "sample.txt"),
+				BeforeHash: tt.before,
+				AfterHash:  tt.after,
+			}
+			if got := fileState(e); got != tt.want {
+				t.Errorf("fileState(before=%q, after=%q) = %q, want %q", tt.before, tt.after, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestEmptyFileHistory(t *testing.T) {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
