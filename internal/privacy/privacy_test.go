@@ -42,20 +42,28 @@ func TestSnapshot(t *testing.T) {
 		t.Fatal("expected absent file")
 	}
 	for _, tc := range []struct {
-		name, body, want string
-		blocked          bool
+		name, body, want, wantGap string
 	}{
-		{"example", "hello\nsk-abcdefgh1234", "hello\n[REDACTED]", false},
-		{".env.local", "unstructured", "", true},
-		{"binary", "abc\x00", "", true},
-		{"large", strings.Repeat("x", MaxSnapshotBytes+1), "", true},
+		{"example", "hello\nsk-abcdefgh1234", "hello\n[REDACTED]", ""},
+		{".env.local", "unstructured", "", "sensitive file"},
+		{".npmrc", "sample", "", "sensitive file"},
+		{".netrc", "sample", "", "sensitive file"},
+		{"id_ed25519", "sample", "", "sensitive file"},
+		{"example.pem", "sample", "", "sensitive file"},
+		{"id_ed25519.pub", "sample", "sample", ""},
+		{"binary", "abc\x00", "", "binary file"},
+		{"large", strings.Repeat("x", MaxSnapshotBytes+1), "", "snapshot too large"},
 	} {
 		file := filepath.Join(dir, tc.name)
 		if err := os.WriteFile(file, []byte(tc.body), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if s, _, gap := r.Snapshot(file); s != tc.want || (gap != "") != tc.blocked {
-			t.Errorf("%s unexpected snapshot length %d gap %q", tc.name, len(s), gap)
+		content, hash, gap := r.Snapshot(file)
+		if content != tc.want || gap != tc.wantGap {
+			t.Errorf("%s: got content length %d, gap %q, want length %d, gap %q", tc.name, len(content), gap, len(tc.want), tc.wantGap)
+		}
+		if wantHash := tc.wantGap == ""; (hash != "") != wantHash {
+			t.Errorf("%s: hash present = %t, want %t", tc.name, hash != "", wantHash)
 		}
 	}
 	link := filepath.Join(dir, "link")
