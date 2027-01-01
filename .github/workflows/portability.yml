@@ -43,9 +43,15 @@ jobs:
         run: |
           if [[ "$RUNNER_OS" == "Windows" ]]; then
             codex.exe --version
-            go build -o stepprint.exe .
+
           else
             codex --version
-            go build -o stepprint .
+
           fi
-          python -B scripts/codex_smoke.py
+          python -B scripts/package_test.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stepprint-${{ runner.os }}-${{ runner.arch }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7

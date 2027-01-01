@@ -135,7 +135,8 @@ def run_turn(proc, repo, reversal):
 
 
 def smoke(root, server, repo, reversal):
-    exe = Path("stepprint.exe" if os.name == "nt" else "stepprint").resolve(strict=True)
+    name = "stepprint.exe" if os.name == "nt" else "stepprint"
+    exe = Path(os.getenv("STEPPRINT_TEST_BINARY", name)).resolve(strict=True)
     cli = shutil.which("codex.exe" if os.name == "nt" else "codex")
     if not cli:
         raise RuntimeError("Install Codex CLI on PATH")
