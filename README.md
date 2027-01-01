@@ -2,6 +2,8 @@
 
 See the steps behind the diff. StepPrint records Codex CLI hooks locally.
 
+[Demo walkthrough](https://github.com/aaryapatel9/StepPrint#run-the-demo-without-api-keys) · [Releases](https://github.com/aaryapatel9/StepPrint/releases) · [Contributing](CONTRIBUTING.md) · [Discussions](https://github.com/aaryapatel9/StepPrint/discussions)
+
 ## First diff in a disposable project
 
 Use Git and Codex CLI on PATH. StepPrint supplies one scripted edit over

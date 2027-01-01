@@ -1,0 +1,85 @@
+name: Expire idle issue claims
+on:
+  schedule:
+    - cron: '0 9 * * *'
+  workflow_dispatch:
+permissions:
+  issues: write
+  pull-requests: read
+jobs:
+  expire:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const {owner, repo} = context.repo
+            const DAY = 86400 * 1000
+            const REMIND_AFTER = 5 * DAY
+            const UNASSIGN_AFTER = 7 * DAY
+            const now = Date.now()
+            const marker = '<!-- stepprint-claim-reminder -->'
+
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              owner,
+              repo,
+              state: 'open',
+              labels: 'help wanted',
+              per_page: 100,
+            })
+
+            for (const issue of issues) {
+              if (issue.pull_request || !issue.assignees.length) continue
+              const target = {owner, repo, issue_number: issue.number}
+              const events = await github.paginate(github.rest.issues.listEventsForTimeline, {
+                ...target,
+                per_page: 100,
+              })
+
+              const hasLinkedOpenPR = events.some((event) =>
+                event.event === 'cross-referenced' &&
+                event.source?.issue?.pull_request &&
+                event.source.issue.state === 'open'
+              )
+              if (hasLinkedOpenPR) continue
+
+              const assignedEvents = events.filter((event) => event.event === 'assigned')
+              const lastAssigned = assignedEvents.length
+                ? new Date(assignedEvents[assignedEvents.length - 1].created_at).getTime()
+                : new Date(issue.updated_at).getTime()
+
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                ...target,
+                per_page: 100,
+              })
+              const assigneeLogins = new Set(issue.assignees.map((a) => a.login))
+              const lastAssigneeComment = comments
+                .filter((c) => assigneeLogins.has(c.user?.login))
+                .reduce((max, c) => Math.max(max, new Date(c.created_at).getTime()), 0)
+
+              const lastActivity = Math.max(lastAssigned, lastAssigneeComment)
+              const idle = now - lastActivity
+              const logins = issue.assignees.map((a) => a.login)
+              const mentions = logins.map((login) => `@${login}`).join(', ')
+
+              if (idle >= UNASSIGN_AFTER) {
+                await github.rest.issues.removeAssignees({...target, assignees: logins})
+                await github.rest.issues.createComment({
+                  ...target,
+                  body: `Unassigning ${mentions} after 7 days with no linked PR or update so someone else can pick this up. You are welcome to reclaim anytime by commenting \`/assign\`!`,
+                })
+                continue
+              }
+
+              const alreadyReminded = comments.some(
+                (c) => c.body?.includes(marker) && new Date(c.created_at).getTime() >= lastActivity
+              )
+              if (idle >= REMIND_AFTER && !alreadyReminded) {
+                await github.rest.issues.createComment({
+                  ...target,
+                  body: `${marker}\nHi ${mentions} — just checking in! If you're still working on this, please share a quick status update or link your draft PR. Otherwise it will be unassigned in 2 days so others can pick it up.`,
+                })
+              }
+            }
