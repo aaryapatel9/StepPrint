@@ -1,0 +1,43 @@
+name: Candidate installation
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/candidate.yml'
+      - 'scripts/verify_install.py'
+permissions:
+  contents: read
+  attestations: read
+jobs:
+  install:
+    if: github.event.repository.private == false
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install test prerequisites
+        shell: bash
+        run: |
+          npm install -g --ignore-scripts @openai/codex@0.180.0
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            native=$(find "$(npm root -g)/@openai/codex" -name codex.exe -print -quit)
+            test -n "$native"
+            dirname "$native" >> "$GITHUB_PATH"
+          fi
+      - name: Verify published archive, run first review and measure overhead
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -B scripts/verify_install.py
+
