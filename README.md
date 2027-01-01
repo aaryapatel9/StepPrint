@@ -343,9 +343,6 @@ and p95 added time in milliseconds along with payload and database growth.
 
 Thank you to everyone who has contributed code, tests, docs, and feedback to StepPrint!
 
-- [@aaryapatel9](https://github.com/aaryapatel9)
-- [@med4ka](https://github.com/med4ka)
-- [@gavloz-dev](https://github.com/gavloz-dev)
-- [@sahinlokman](https://github.com/sahinlokman)
-
-See the full list on the [contributors graph](https://github.com/aaryapatel9/StepPrint/graphs/contributors).
+<a href="https://github.com/aaryapatel9/StepPrint/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=aaryapatel9/StepPrint" alt="StepPrint contributors" />
+</a>
