@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import threading
 import uuid
+import sys
 from time import monotonic
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -96,7 +97,7 @@ def trust_generated_hooks(cli, repo, env, home, exe):
         proc.wait(timeout=10)
 
 
-def run_turn(proc, repo, reversal):
+def run_turn(proc, repo, reversal, demo=False):
     result = request(proc, 3, "thread/start", cwd=str(repo), modelProvider="stepprint_local",
                      model="local", sandbox="workspace-write", approvalPolicy="never",
                      ephemeral=True)
@@ -104,6 +105,8 @@ def run_turn(proc, repo, reversal):
         raise RuntimeError("Codex did not select workspace-write with approvals disabled")
     thread = result["thread"]["id"]
     prompt = "Change red to blue in sample.txt and create second.txt containing ok."
+    if demo:
+        prompt = "Change blue to green in sample.txt using apply_patch."
     if reversal:
         prompt = "Change red to blue, run exit 1, then restore red in sample.txt."
     request(proc, 4, "turn/start", threadId=thread, input=[dict(type="text", text=prompt)])
@@ -119,7 +122,7 @@ def run_turn(proc, repo, reversal):
         if method == "item/started" and params["item"]["type"] == "fileChange":
             paths = [Path(c["path"]) for c in params["item"]["changes"]]
             expected = {repo / "sample.txt"}
-            if not reversal:
+            if not reversal and not demo:
                 expected.add(repo / "second.txt")
             if len(paths) != len(expected) or set(paths) != expected:
                 raise RuntimeError("Unexpected file changes")
@@ -280,6 +283,28 @@ def scenario(reversal):
             shutil.rmtree(repo, onerror=retry_readonly)
 
 
+def quickstart_test(cli, directory, binary):
+    repo = Path(directory)
+    env = dict(os.environ)
+    home = Path(env["CODEX_HOME"])
+    trust_generated_hooks(cli, repo, env, home, Path(binary))
+    proc = start(cli, repo, env)
+    try:
+        run_turn(proc, repo, False, demo=True)
+    finally:
+        proc.stdin.close()
+        try:
+            proc.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+
+
 if __name__ == "__main__":
-    scenario(False)
-    scenario(True)
+    if len(sys.argv) == 4:
+        quickstart_test(*sys.argv[1:])
+    elif len(sys.argv) == 1:
+        scenario(False)
+        scenario(True)
+    else:
+        raise SystemExit("Expected CLI, disposable repo and recorder paths")
