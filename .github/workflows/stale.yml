@@ -1,0 +1,30 @@
+name: Mark stale issues and PRs
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+permissions:
+  issues: write
+  pull-requests: write
+jobs:
+  stale:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/stale@v9
+        with:
+          days-before-issue-stale: 90
+          days-before-issue-close: 14
+          days-before-pr-stale: 60
+          days-before-pr-close: 14
+          stale-issue-label: stale
+          stale-pr-label: stale
+          exempt-issue-labels: 'good first issue,help wanted,pinned,security'
+          exempt-pr-labels: 'pinned,security'
+          stale-issue-message: 'This issue has had no activity for 90 days. Comment if it is still relevant; otherwise it will be closed in 14 days.'
+          close-issue-message: 'Closing this issue due to inactivity. Feel free to reopen it or open a new issue if it comes up again.'
+          stale-pr-message: 'This pull request has had no activity for 60 days. Comment or push an update if you plan to continue; otherwise it will be closed in 14 days.'
+          close-pr-message: 'Closing this pull request due to inactivity. Feel free to reopen it whenever you are ready to pick it back up.'
+          remove-stale-when-updated: true
+          operations-per-run: 30
