@@ -255,6 +255,9 @@ func run(cmd *cobra.Command, args []string) (failure error) {
 	}
 	path, _ := cmd.Flags().GetString("path")
 	if cmd.Name() == "find" {
+		if strings.TrimSpace(path) == "" {
+			return errors.New("--path must not be empty or whitespace-only")
+		}
 		var err error
 		path, err = filepath.Abs(path)
 		if err != nil {
