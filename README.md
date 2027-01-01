@@ -248,3 +248,20 @@ In the disposable repo the individual median times for root, commit and
 branch were 21.41, 21.83 and 22.14 ms. The combined query took 22.85 ms.
 Each hook still queries Git afresh. New repos without a first commit use
 the separate queries as a fallback. These figures measure one Windows host.
+
+## Release candidates
+
+Install Git and Codex CLI first. Download the archive matching your OS and
+CPU and its matching .sha256 file from [Releases](https://github.com/aaryapatel9/StepPrint/releases).
+In the download directory compare the checksum using `sha256sum -c ARCHIVE.sha256`
+on Linux, `shasum -a 256 -c ARCHIVE.sha256` on macOS or
+`Get-FileHash ARCHIVE -Algorithm SHA256` on Windows. Replace ARCHIVE with the actual
+filename. Verify the GitHub build identity before extracting:
+
+```sh
+gh attestation verify ARCHIVE --repo aaryapatel9/StepPrint --signer-workflow aaryapatel9/StepPrint/.github/workflows/release.yml
+```
+
+Check that the source tag in the attestation matches the candidate. Extract
+to a stable location on PATH. GitHub provenance verifies the build origin.
+The candidate lacks Windows Authenticode and macOS notarization.

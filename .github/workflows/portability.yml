@@ -1,5 +1,6 @@
 name: Portability
 on:
+  workflow_call:
   pull_request:
     branches: [main]
 permissions:
@@ -47,6 +48,9 @@ jobs:
           else
             codex --version
 
+          fi
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            export STEPPRINT_RELEASE="$GITHUB_REF_NAME"
           fi
           python -B scripts/package_test.py
       - uses: actions/upload-artifact@v4

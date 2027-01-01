@@ -1,6 +1,7 @@
 """Build a native archive and test the verified, extracted executable."""
 import hashlib
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -21,8 +22,11 @@ def package(root):
     out = Path("dist")
     out.mkdir(exist_ok=True)
     suffix = "zip" if system == "windows" else "tar.gz"
-    archive = out / f"stepprint-{system}-{arch}.{suffix}"
-    files = [binary, Path("README.md"), Path("docs/event-v1.schema.json")]
+    version = os.getenv("STEPPRINT_RELEASE", "snapshot")
+    if not re.fullmatch(r"v[0-9]+[.][0-9]+[.][0-9]+(-rc[.][0-9]+)?|snapshot", version):
+        raise ValueError("Invalid release version")
+    archive = out / f"stepprint-{version}-{system}-{arch}.{suffix}"
+    files = [binary, Path("LICENSE"), Path("README.md"), Path("docs/event-v1.schema.json")]
     if system == "windows":
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as bundle:
             for path in files:

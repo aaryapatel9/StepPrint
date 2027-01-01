@@ -1,0 +1,42 @@
+name: Publish verified candidate
+on:
+  push:
+    tags: ['v*.*.*-rc.*']
+permissions:
+  contents: read
+jobs:
+  package:
+    if: github.event.repository.private == false
+    uses: ./.github/workflows/portability.yml
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: stepprint-*
+          merge-multiple: true
+          path: dist
+      - name: Check all three archives
+        working-directory: dist
+        run: |
+          set -eu
+          test "$(ls *.sha256 | wc -l)" -eq 3
+          for os in windows linux darwin; do
+            sum=(stepprint-"$GITHUB_REF_NAME"-"$os"-*.sha256)
+            sha256sum --check "${sum[0]}"
+          done
+      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: dist/*
+      - name: Publish prerelease after verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --prerelease \
+            --repo "$GITHUB_REPOSITORY" --title "StepPrint $GITHUB_REF_NAME" \
+            --notes "Codex CLI recorder with per-file diffs, local redaction and retention. Download the archive for your system and its SHA-256 file. Verify provenance with gh attestation verify ARCHIVE --repo $GITHUB_REPOSITORY. See the README at this tag for setup and capture limits. This candidate is not OS code-signed or notarized."
