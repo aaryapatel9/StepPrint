@@ -2,6 +2,58 @@
 
 See the steps behind the diff. StepPrint records Codex CLI hooks locally.
 
+## First diff in a disposable project
+
+Use Git and Codex CLI on PATH. StepPrint supplies one scripted edit over
+localhost. You do not need a model account, Go, Python or a paid provider.
+The demo receives a fixed tool call on its first request regardless of the
+prompt. Use only the sample prompt. Review executable paths before trusting hooks.
+
+### Windows x64 (PowerShell)
+
+Download the candidate into a fresh folder. Compare the SHA-256 hash with
+the value in the release listing. The script also checks the published sidecar.
+For independent build verification, follow the provenance instructions below.
+The executable has no Authenticode signature. Stop if a security prompt is unclear.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$tag = 'v1.0.0-rc.2'
+$base = 'https://github.com/aaryapatel9/StepPrint/releases/download/' + $tag
+$file = "stepprint-$tag-windows-amd64.zip"
+$folder = Join-Path $env:LOCALAPPDATA ("StepPrint-" + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $folder | Out-Null
+Set-Location $folder
+curl.exe -fsSL "$base/$file" -o $file
+if ($LASTEXITCODE) { throw 'Download failed' }
+curl.exe -fsSL "$base/$file.sha256" -o "$file.sha256"
+if ($LASTEXITCODE) { throw 'Checksum download failed' }
+$hash = (Get-FileHash $file -Algorithm SHA256).Hash
+if ($hash -ne ((Get-Content "$file.sha256" -Raw) -split '\s+')[0]) { throw 'Checksum mismatch' }
+$hash
+Expand-Archive $file -DestinationPath .\bin
+.\bin\stepprint.exe quickstart
+```
+
+### Linux x64 and macOS ARM64
+
+Download the native tar.gz and matching .sha256 from the
+[candidate](https://github.com/aaryapatel9/StepPrint/releases/tag/v1.0.0-rc.2). Verify them as described below,
+extract into a stable directory and run `./stepprint quickstart` there.
+
+### Review, edit and exit
+
+1. Check the disposable demo folder and the exact ingest command printed
+   before Codex opens. Review the seven project hooks with /hooks. Only
+   trust the commands matching that executable. Decline unexpected requests.
+2. Check /status for stepprint_local and model local. Exit if prompted for
+   login or if another provider is selected.
+3. Submit `Change blue to green in sample.txt using apply_patch.` once.
+   Approve only the sample.txt change if asked. Decline any sandbox escape.
+4. Type /exit. StepPrint prints the diff with -blue and +green, then removes
+   the demo directory, local profile and store. A forced process kill can
+   leave temporary files behind. Use init separately for real projects.
+
 ## See an edit that Git no longer shows
 
 An agent changes red to blue, then changes it back. The final file matches its
