@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Ask a setup or design question
+    url: https://github.com/aaryapatel9/StepPrint/discussions
+    about: Ask how hooks, snapshots or command history work.
+  - name: Report a vulnerability privately
+    url: https://github.com/aaryapatel9/StepPrint/security/advisories/new
+    about: Use synthetic data to describe a potential leak.

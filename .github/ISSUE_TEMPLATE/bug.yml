@@ -1,0 +1,31 @@
+name: Report a recording bug
+description: Which event or diff looks wrong?
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Use invented data only. Report security problems privately through the Security tab.
+  - type: textarea
+    id: field_0
+    attributes:
+      label: Which event or diff looks wrong?
+    validations:
+      required: true
+  - type: textarea
+    id: field_1
+    attributes:
+      label: How can we reproduce this with synthetic files?
+    validations:
+      required: true
+  - type: textarea
+    id: field_2
+    attributes:
+      label: What did you expect, and what actually happened?
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: OS, StepPrint commit and Codex CLI version
+    validations:
+      required: true

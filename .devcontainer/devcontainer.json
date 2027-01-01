@@ -1,0 +1,9 @@
+{
+  "name": "StepPrint local development",
+  "image": "mcr.microsoft.com/devcontainers/go:1-1.25-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/python:1": { "version": "3.13" }
+  },
+  "postCreateCommand": "go mod download",
+  "remoteUser": "vscode"
+}

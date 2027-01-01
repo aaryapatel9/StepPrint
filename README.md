@@ -2,6 +2,36 @@
 
 See the steps behind the diff. StepPrint records Codex CLI hooks locally.
 
+## See an edit that Git no longer shows
+
+An agent changes red to blue, then changes it back. The final file matches its
+starting point. StepPrint lets you review the two edits separately.
+
+![Two StepPrint diffs showing red becoming blue and returning to red](docs/demo.svg)
+
+### Run the demo without API keys
+
+With Git, Go 1.25+ and Python 3.10+, run this from a fresh checkout.
+The demo uses synthetic hooks and a temporary store. No Codex login or
+environment variables are required.
+
+```sh
+git clone https://github.com/aaryapatel9/StepPrint.git
+cd StepPrint
+python scripts/demo.py
+```
+
+## Contributing
+
+Pick a [good first issue](https://github.com/aaryapatel9/StepPrint/labels/good%20first%20issue)
+or [help measure performance on Linux or macOS](https://github.com/aaryapatel9/StepPrint/issues/22).
+The [contributing guide](CONTRIBUTING.md) maps each package to a focused test.
+Ask questions in [Discussions](https://github.com/aaryapatel9/StepPrint/discussions).
+Report sensitive findings [privately](SECURITY.md).
+
+Thanks to [everyone who contributed](https://github.com/aaryapatel9/StepPrint/graphs/contributors)
+and the people who reproduce recording gaps with safe examples.
+
 ## Try it in one repository
 
 Install Git and Go 1.25+. Run `go test ./...` and `go build -o stepprint .`

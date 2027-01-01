@@ -1,0 +1,40 @@
+name: Welcome and triage
+on:
+  issues:
+    types: [opened]
+  pull_request_target:
+    types: [opened, synchronize]
+permissions:
+  issues: write
+  pull-requests: read
+jobs:
+  welcome:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      # Metadata only. Never check out or run pull request code here.
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const {owner, repo} = context.repo
+            const pr = context.payload.pull_request
+            const item = pr || context.payload.issue
+            const target = {owner, repo, issue_number: item.number}
+            if (pr) {
+              const files = await github.paginate(github.rest.pulls.listFiles,
+                {owner, repo, pull_number: item.number, per_page: 100})
+              const labels = new Set()
+              for (const {filename} of files) {
+                if (/^(docs\/)|\.md$/i.test(filename)) labels.add('documentation')
+                if (/^internal\/privacy\//.test(filename)) labels.add('privacy')
+                if (/_test\.go$|^scripts\//.test(filename)) labels.add('tests')
+              }
+              if (labels.size) await github.rest.issues.addLabels({...target, labels: [...labels]})
+            }
+            if (context.payload.action !== 'opened' || item.user.type !== 'User' ||
+                !['FIRST_TIMER','FIRST_TIME_CONTRIBUTOR','NONE'].includes(item.author_association)) return
+            const body = pr
+              ? 'Thanks for the patch! Please include your test command and OS. A reviewer will check the diff and privacy impact. You can ask for help in this thread.'
+              : 'Thanks for opening an issue! Please keep real session logs private. We use synthetic examples to reproduce problems. For setup questions, visit [Discussions](https://github.com/aaryapatel9/StepPrint/discussions).'
+            await github.rest.issues.createComment({...target, body})
