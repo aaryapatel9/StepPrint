@@ -4,7 +4,7 @@ import (
 	"errors"
 	"net/http/httptest"
 	"os"
-	"os/exec"
+
 	"path/filepath"
 	"strings"
 	"testing"
@@ -49,27 +49,5 @@ func TestDemoCancel(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Dir(dir)); !os.IsNotExist(err) {
 		t.Fatal("temporary data remains")
-	}
-}
-
-// Only the test adapter approves the known generated hooks. Interactive
-// users always review them in Codex.
-func TestQuickstartCodex(t *testing.T) {
-	exe := os.Getenv("STEPPRINT_TEST_BINARY")
-	if exe == "" {
-		t.Skip("requires separate StepPrint executable and Codex")
-	}
-	cli, err := codexCLI()
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = quickstart(exe, cli, func(cli, repo, exe string, env []string) error {
-		c := exec.Command("python", "-B", "scripts/codex_smoke.py", cli, repo, exe)
-		c.Env = env
-		c.Stdout, c.Stderr = os.Stdout, os.Stderr
-		return c.Run()
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 }

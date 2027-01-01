@@ -114,6 +114,9 @@ func quickstart(exe, cli string, launch func(string, string, string, []string) e
 		c := exec.Command(name, args...)
 		c.Dir, c.Env = repo, env
 		c.Stderr = os.Stderr
+		if name == exe && len(args) > 0 && args[0] == "diff" {
+			c.Stdout = os.Stdout
+		}
 		return c.Run()
 	}
 	if err := os.Mkdir(repo, 0700); err != nil {
