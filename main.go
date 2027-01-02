@@ -371,6 +371,7 @@ func main() {
 			cmd.Flags().Bool("dry-run", false, "preview hook changes without writing")
 		case "cleanup":
 			cmd.Short = "Apply configured session age and size limits"
+			cmd.Example = "  # Preview cleanup: report eligible sessions without removing recorded events\n  stepprint cleanup --dry-run"
 			cmd.Flags().Bool("dry-run", false, "preview eligible sessions without removing events")
 		case "list":
 			cmd.Short = "List recorded sessions and their IDs"
