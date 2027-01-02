@@ -224,7 +224,7 @@ Check that the source tag in the attestation matches the candidate and extract t
 
 **Free PR test packages:** On a passing pull request, download the artifact for your OS/arch from the `Portability` workflow, unpack the outer artifact, verify the inner archive against its `.sha256` file, and extract to a stable location on `PATH`. CI artifacts expire after 7 days.
 
-**Candidate installation workflow:** Runs on public Windows, macOS, and Linux runners when its workflow or verification script changes. It downloads the native release archive (`v1.0.0-rc.1` in `scripts/verify_install.py` — tracked in [#40](https://github.com/aaryapatel9/StepPrint/issues/40)), verifies digest and provenance, and runs `codex_smoke.py` and `bench_hooks.py`. To reproduce locally, set `GITHUB_REPOSITORY=aaryapatel9/StepPrint`, authenticate `gh`, and run `python -B scripts/verify_install.py` with Python 3.13.
+**Candidate installation workflow:** Runs on public Windows, macOS, and Linux runners when its workflow or verification script changes. It downloads the native RC2 archive on PRs or the selected tag on manual runs, verifies digest and provenance, and runs `quickstart`, `codex_smoke.py` and `bench_hooks.py`. To reproduce locally, set `GITHUB_REPOSITORY=aaryapatel9/StepPrint`, authenticate `gh`, and run `python -B scripts/verify_install.py` with Python 3.13.
 
 </details>
 
