@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"stepprint/internal/model"
 	"stepprint/internal/store"
 	"strings"
@@ -119,6 +120,57 @@ func TestRecordDetailTruncation(t *testing.T) {
 				t.Errorf("detail suffix = %q, gap = %q; want %q, %q", strings.TrimPrefix(event.Detail, prefix), event.Gap, tt.wantSuffix, tt.wantGap)
 			}
 		})
+	}
+}
+
+func TestShowUnmatchedStarts(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("STEPPRINT_HOME", dir)
+	db, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	events := []model.Event{
+		{Session: "demo", Hook: "PreToolUse", Path: "same"},
+		{Session: "demo", Hook: "PreToolUse", Path: "same"},
+		{Session: "demo", Hook: "PostToolUse", Path: "same"},
+		{Session: "demo", Hook: "PreToolUse", Path: "same", CallID: "matched"},
+		{Session: "demo", Hook: "PostToolUse", Path: "same", CallID: "matched"},
+		{Session: "demo", Hook: "PreToolUse", Path: "other", CallID: "unmatched"},
+		{Session: "demo", Hook: "PostToolUse", Path: "same", CallID: "unmatched"},
+	}
+	if err := db.AddBatch(events); err != nil {
+		t.Fatal(err)
+	}
+	out, err := os.CreateTemp(dir, "show")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer out.Close()
+	stdout := os.Stdout
+	os.Stdout = out
+	defer func() { os.Stdout = stdout }()
+	if err := run(&cobra.Command{Use: "show"}, []string{"demo"}); err != nil {
+		t.Fatal(err)
+	}
+	output, err := os.ReadFile(out.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var warnings []string
+	for _, line := range strings.Split(string(output), "\n") {
+		if strings.Contains(line, "no recorded completion") {
+			warnings = append(warnings, line)
+		}
+	}
+	want := []string{
+		"  ! Event 1 has no recorded completion. Outcome unknown.",
+		"  ! Event 2 has no recorded completion. Outcome unknown.",
+		"  ! Event 6 has no recorded completion. Outcome unknown.",
+	}
+	if !slices.Equal(warnings, want) {
+		t.Errorf("unmatched starts = %q, want %q", warnings, want)
 	}
 }
 
