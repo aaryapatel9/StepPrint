@@ -4,10 +4,40 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestHookCommandHelp(t *testing.T) {
+	exe := filepath.Join(t.TempDir(), "stepprint.exe")
+	if out, err := exec.Command("go", "build", "-o", exe, ".").CombinedOutput(); err != nil {
+		t.Fatal(err, string(out))
+	}
+	const add = "Add StepPrint hooks to this project"
+	const remove = "Remove StepPrint hooks from this project"
+	for _, tc := range []struct {
+		args, want []string
+	}{
+		{[]string{"--help"}, []string{"init " + add, "uninstall " + remove}},
+		{[]string{"init", "--help"}, []string{add, "--dry-run"}},
+		{[]string{"uninstall", "--help"}, []string{remove, "--dry-run"}},
+	} {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			out, err := exec.Command(exe, tc.args...).CombinedOutput()
+			if err != nil {
+				t.Fatal(err, string(out))
+			}
+			help := strings.Join(strings.Fields(string(out)), " ")
+			for _, want := range tc.want {
+				if !strings.Contains(help, want) {
+					t.Errorf("help lacks %q:\n%s", want, out)
+				}
+			}
+		})
+	}
+}
 
 func TestHookRoundTrip(t *testing.T) {
 	original := []byte(`{"meta":123456789012345678901,"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"other"}]}],"Other":[]}}`)
