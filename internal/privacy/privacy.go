@@ -80,9 +80,7 @@ func (r *Redactor) Snapshot(path string) (content, hash, gap string) {
 		return "", "", "invalid path"
 	}
 	name := strings.ToLower(filepath.Base(abs))
-	if name == ".env" || strings.HasPrefix(name, ".env.") || name == ".npmrc" ||
-		name == ".netrc" || name == "credentials" || strings.HasSuffix(name, ".pem") ||
-		strings.HasSuffix(name, ".key") || strings.HasPrefix(name, "id_rsa") || name == "id_ed25519" {
+	if isSensitiveFilename(name) {
 		return "", "", "sensitive file"
 	}
 	var original fs.FileInfo
@@ -128,4 +126,19 @@ func (r *Redactor) Snapshot(path string) (content, hash, gap string) {
 	}
 	content = r.Mask(string(data))
 	return content, fmt.Sprintf("%x", sha256.Sum256([]byte(content))), ""
+}
+
+func isSensitiveFilename(name string) bool {
+	switch {
+	case name == ".env", name == ".npmrc", name == ".netrc", name == "credentials", name == "credentials.json", name == ".pypirc", name == ".pgpass", name == ".htpasswd":
+		return true
+	case !strings.HasSuffix(name, ".pub") && (strings.HasPrefix(name, "id_rsa") || strings.HasPrefix(name, "id_ed25519") || strings.HasPrefix(name, "id_ecdsa") || strings.HasPrefix(name, "id_dsa")):
+		return true
+	case strings.HasPrefix(name, ".env."):
+		return true
+	case strings.HasSuffix(name, ".key"), strings.HasSuffix(name, ".p12"), strings.HasSuffix(name, ".pfx"), strings.HasSuffix(name, ".jks"), strings.HasSuffix(name, ".keystore"), strings.HasSuffix(name, ".pem"):
+		return true
+	default:
+		return false
+	}
 }
