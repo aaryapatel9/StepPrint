@@ -1,7 +1,8 @@
-"""Verify and exercise the actual release candidate in a clean install directory."""
+"""Verify and exercise the actual release in a clean install directory."""
 import hashlib
 import os
 import platform
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -12,9 +13,14 @@ import time
 import zipfile
 
 
-def install(root):
+from package_test import build_driver, verify_quickstart
+
+
+def install(root, tag):
+    if not re.fullmatch(r'v[0-9]+[.][0-9]+[.][0-9]+(-rc[.][0-9]+)?', tag):
+        raise ValueError('Invalid release tag')
+    driver, cli = build_driver(root, platform.system().lower())
     started = time.monotonic()
-    tag = "v1.0.0-rc.1"
     repository = os.environ["GITHUB_REPOSITORY"]
     system = platform.system().lower()
     arch = {"x86_64": "amd64", "amd64": "amd64", "arm64": "arm64",
@@ -40,8 +46,9 @@ def install(root):
             bundle.extractall(target, filter="data")
     exe = target / ("stepprint.exe" if windows else "stepprint")
     env = dict(os.environ, PATH=str(target) + os.pathsep + os.environ["PATH"],
-               STEPPRINT_TEST_BINARY=str(exe), STEPPRINT_INSTALL_START=str(started))
+               STEPPRINT_TEST_BINARY=str(exe))
     env.pop("GH_TOKEN", None)
+    verify_quickstart(root, exe, env, driver, cli, started)
     installed = shutil.which(exe.name, path=env["PATH"])
     if not installed or not exe.samefile(installed):
         raise RuntimeError("PATH did not select installed binary")
@@ -53,4 +60,4 @@ def install(root):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
-        install(Path(folder).resolve())
+        install(Path(folder).resolve(), os.environ["STEPPRINT_RELEASE"])

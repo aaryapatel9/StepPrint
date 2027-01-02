@@ -1,7 +1,7 @@
-name: Publish verified candidate
+name: Publish verified release
 on:
   push:
-    tags: ['v*.*.*-rc.*']
+    tags: ['v*.*.*']
 permissions:
   contents: read
 jobs:
@@ -33,10 +33,12 @@ jobs:
       - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
         with:
           subject-path: dist/*
-      - name: Publish prerelease after verification
+      - name: Publish release after verification
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --prerelease \
+          flags=()
+          if [[ "$GITHUB_REF_NAME" == *-rc.* ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag "${flags[@]}" \
             --repo "$GITHUB_REPOSITORY" --title "StepPrint $GITHUB_REF_NAME" \
-            --notes "Codex CLI recorder with per-file diffs, local redaction and retention. Download the archive for your system and its SHA-256 file. Verify provenance with gh attestation verify ARCHIVE --repo $GITHUB_REPOSITORY. See the README at this tag for setup and capture limits. This candidate is not OS code-signed or notarized."
+            --notes "Codex CLI recorder with per-file diffs, local redaction and retention. Download the archive for your system and its SHA-256 file. Verify provenance with gh attestation verify ARCHIVE --repo $GITHUB_REPOSITORY. See the README at this tag for setup and capture limits. This build is not OS code-signed or notarized."

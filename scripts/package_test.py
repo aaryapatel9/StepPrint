@@ -41,14 +41,7 @@ def package(root):
     checksum.write_text(f"{digest(archive)}  {archive.name}\n", encoding="ascii")
     if checksum.read_text().split()[0] != digest(archive):
         raise RuntimeError("Archive checksum mismatch")
-    # Build the terminal driver before the installation timer starts.
-    driver = root / "test driver"
-    driver.mkdir()
-    cli_name = "codex.exe" if system == "windows" else "codex"
-    cli = shutil.which(cli_name)
-    if not cli:
-        raise RuntimeError("Codex CLI is missing")
-    subprocess.run(["go", "build", "-o", driver / cli_name, "scripts/testdata/terminal.go"], check=True)
+    driver, cli = build_driver(root, system)
     started = time.monotonic()
     target = root / "installed copy"
     target.mkdir()
@@ -62,6 +55,24 @@ def package(root):
     if digest(installed) != digest(binary):
         raise RuntimeError("Installed executable differs from build")
     env = dict(os.environ, STEPPRINT_TEST_BINARY=str(installed))
+    verify_quickstart(root, installed, env, driver, cli, started)
+    subprocess.run([sys.executable, "-B", "scripts/codex_smoke.py"], env=env, check=True)
+
+
+def build_driver(root, system):
+    # Build the terminal driver before the installation timer starts.
+    driver = root / "test driver"
+    driver.mkdir()
+    cli_name = "codex.exe" if system == "windows" else "codex"
+    cli = shutil.which(cli_name)
+    if not cli:
+        raise RuntimeError("Codex CLI is missing")
+    subprocess.run(["go", "build", "-o", driver / cli_name, "scripts/testdata/terminal.go"], check=True)
+    return driver, cli
+
+
+def verify_quickstart(root, installed, env, driver, cli, started):
+    target, name = installed.parent, installed.name
     test_env = dict(env, PATH=os.pathsep.join([str(target), str(driver), env["PATH"]]),
                     FIXTURE_CODEX=cli, FIXTURE_PYTHON=sys.executable,
                     FIXTURE_SCRIPT=str(Path("scripts/codex_smoke.py").resolve()))
@@ -80,10 +91,9 @@ def package(root):
     if "-blue\n+green" not in check.stdout or "Verified demo" not in check.stdout:
         raise RuntimeError("Installed quickstart failed to print its recorded edit")
     elapsed = time.monotonic() - started
-    print(f"Fresh extract to verified quickstart diff: {elapsed:.2f}s", flush=True)
+    print(f"Install start to verified quickstart diff: {elapsed:.2f}s", flush=True)
     if elapsed >= 300:
         raise RuntimeError("Automated setup exceeded five minutes")
-    subprocess.run([sys.executable, "-B", "scripts/codex_smoke.py"], env=env, check=True)
 
 
 if __name__ == "__main__":
