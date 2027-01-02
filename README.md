@@ -128,6 +128,25 @@ Edited sample.txt
 
 The same event ID (`5`) appears in both commands: `find` locates the completed `PostToolUse` edit, and `diff` shows that event's before/after snapshot. An incomplete edit is one StepPrint cannot pair into a known before/after state (for example, a `PreToolUse` with no matching `PostToolUse`, or a gap such as `No matching PreToolUse.`). In that case the outcome is unknown, so there is no reliable diff to review. Keep session data private; use only synthetic examples when sharing.
 
+In PowerShell, quote the path so the space in `demo notes` stays within one argument.
+
+```powershell
+stepprint find --path '.\demo notes\color.txt'
+```
+
+Illustrative output from `find`:
+
+```text
+1 2026-01-02T10:00:00Z demo PreToolUse apply_patch pending C:\demo\demo notes\color.txt ""
+2 2026-01-02T10:00:01Z demo PostToolUse apply_patch completed C:\demo\demo notes\color.txt ""
+```
+
+A pending `PreToolUse` event may lack an after snapshot if StepPrint never receives the matching `PostToolUse` hook. Use the completed edit's ID (`2` here) to see its diff.
+
+```powershell
+stepprint diff 2
+```
+
 ---
 
 ## Coverage & local data
