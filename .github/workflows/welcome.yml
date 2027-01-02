@@ -1,61 +1,21 @@
-name: Welcome and triage
+name: Welcome new issues
 on:
   issues:
     types: [opened]
-  pull_request_target:
-    types: [opened, synchronize, closed]
 permissions:
   issues: write
-  pull-requests: read
 jobs:
   welcome:
     if: github.event.repository.private == false
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      # Metadata only. Never check out or run pull request code here.
       - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         with:
           script: |
             const {owner, repo} = context.repo
-            const pr = context.payload.pull_request
-            const item = pr || context.payload.issue
-            const target = {owner, repo, issue_number: item.number}
-            if (pr && (context.payload.action === 'opened' || context.payload.action === 'synchronize')) {
-              const files = await github.paginate(github.rest.pulls.listFiles,
-                {owner, repo, pull_number: item.number, per_page: 100})
-              const labels = new Set()
-              for (const {filename} of files) {
-                if (/^(docs\/)|\.md$/i.test(filename)) labels.add('documentation')
-                if (/^internal\/privacy\//.test(filename)) labels.add('privacy')
-                if (/_test\.go$|^scripts\//.test(filename)) labels.add('tests')
-              }
-              if (labels.size) await github.rest.issues.addLabels({...target, labels: [...labels]})
-            }
-            if (pr && context.payload.action === 'closed' && pr.merged) {
-              if (item.user.type !== 'User' || item.user.login === owner) return
-              const body = [
-                `Thanks for contributing to **StepPrint**, @${item.user.login}! Your PR has been merged.`,
-                '',
-                'If you enjoyed working on this, consider giving the repo a ⭐ **star** — it really helps others discover StepPrint.',
-                '',
-                'Want to keep going? Check out the [open issues](https://github.com/aaryapatel9/StepPrint/issues) (or pick a [good first issue](https://github.com/aaryapatel9/StepPrint/labels/good%20first%20issue)).',
-              ].join('\n')
-              await github.rest.issues.createComment({...target, body})
-              return
-            }
-            if (context.payload.action !== 'opened' || item.user.type !== 'User' ||
+            const item = context.payload.issue
+            if (item.user.type !== 'User' ||
                 !['FIRST_TIMER','FIRST_TIME_CONTRIBUTOR','NONE'].includes(item.author_association)) return
-            const body = pr
-              ? [
-                  `Hi @${item.user.login}, thanks for opening your first PR on **StepPrint**!`,
-                  '',
-                  'To help speed up review:',
-                  '- Please share the **test command** you ran (e.g. `go test -count=1 ./...`, `go vet ./...`, or `python scripts/codex_smoke.py`) and your **OS**.',
-                  '- Use only **synthetic examples**—never paste real session logs, tokens, or local paths.',
-                  '- Our portability checks run automatically on **Linux, macOS, and Windows**.',
-                  '',
-                  'Check [CONTRIBUTING.md](https://github.com/aaryapatel9/StepPrint/blob/main/CONTRIBUTING.md) if you need help navigating the packages, or feel free to ask any questions right here in the thread. A maintainer will review the diff and privacy impact soon.',
-                ].join('\n')
-              : 'Thanks for opening an issue! Please keep real session logs private. We use synthetic examples to reproduce problems. For setup questions, visit [Discussions](https://github.com/aaryapatel9/StepPrint/discussions).'
-            await github.rest.issues.createComment({...target, body})
+            const body = 'Thanks for opening an issue! Please keep real session logs private. We use synthetic examples to reproduce problems. For setup questions, visit [Discussions](https://github.com/aaryapatel9/StepPrint/discussions).'
+            await github.rest.issues.createComment({owner, repo, issue_number: item.number, body})
