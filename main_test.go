@@ -155,3 +155,35 @@ func TestEmptyFileHistory(t *testing.T) {
 		t.Fatal("inferred legacy state")
 	}
 }
+
+func TestDiffRejectsIncompleteEdit(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	path := filepath.Join(dir, "sample.txt")
+	if err := os.WriteFile(path, []byte("before"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	payload, _ := json.Marshal(map[string]any{
+		"session_id": "demo", "hook_event_name": "PreToolUse", "cwd": dir,
+		"tool_name": "apply_patch", "tool_use_id": "edit1",
+		"tool_input": map[string]string{"command": "*** Begin Patch\n*** Update File: sample.txt\n@@\n-before\n+after\n*** End Patch"},
+	})
+	if err := record(strings.NewReader(string(payload)), db, config{}); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("STEPPRINT_HOME", dir)
+	cmd := &cobra.Command{Use: "diff EVENT", Args: cobra.ExactArgs(1), RunE: run, SilenceUsage: true, SilenceErrors: true}
+	cmd.SetArgs([]string{"1"})
+	err = cmd.Execute()
+	if err == nil || err.Error() != "choose a completed file edit" {
+		t.Fatalf("diff on incomplete PreToolUse: %v", err)
+	}
+}
