@@ -12,6 +12,7 @@ import (
 type object = map[string]any
 
 func editHooks(data []byte, exe string, remove bool) ([]byte, int, error) {
+	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	doc := object{}
 	if len(data) > 0 {
 		if !json.Valid(data) {
