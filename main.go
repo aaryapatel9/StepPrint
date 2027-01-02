@@ -348,10 +348,14 @@ func fileState(e model.Event) string {
 }
 
 func diffLines(content string) []string {
-	if content == "" {
-		return nil
+	lines := strings.SplitAfter(content, "\n")
+	last := len(lines) - 1
+	if lines[last] == "" {
+		return lines[:last]
 	}
-	return difflib.SplitLines(strings.TrimSuffix(content, "\n"))
+	// Keep the EOF marker with the unterminated line so hunk counts stay correct.
+	lines[last] += "\n\\ No newline at end of file\n"
+	return lines
 }
 
 func main() {

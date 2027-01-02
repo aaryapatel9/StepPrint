@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pmezard/go-difflib/difflib"
 	"github.com/spf13/cobra"
 )
 
@@ -17,6 +18,30 @@ func TestDiffLines(t *testing.T) {
 		if got := len(diffLines(input)); got != want {
 			t.Errorf("diffLines(%q) produced %d lines, want %d", input, got, want)
 		}
+	}
+}
+
+func TestDiffFinalNewline(t *testing.T) {
+	const marker = "\\ No newline at end of file\n"
+	for _, tt := range []struct {
+		name, before, after, want string
+	}{
+		{"add terminator", "red", "red\n", "@@ -1 +1 @@\n-red\n" + marker + "+red\n"},
+		{"remove terminator", "red\n", "red", "@@ -1 +1 @@\n-red\n+red\n" + marker},
+		{"ordinary edit", "red\n", "blue\n", "@@ -1 +1 @@\n-red\n+blue\n"},
+		{"empty to blank line", "", "\n", "@@ -0,0 +1 @@\n+\n"},
+		{"add blank line", "red\n", "red\n\n", "@@ -1 +1,2 @@\n red\n+\n"},
+		{"unchanged unterminated line", "red", "red", ""},
+		{"both empty", "", "", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := difflib.GetUnifiedDiffString(difflib.UnifiedDiff{
+				A: diffLines(tt.before), B: diffLines(tt.after), Context: 3,
+			})
+			if err != nil || got != tt.want {
+				t.Errorf("diff = %q, %v; want %q", got, err, tt.want)
+			}
+		})
 	}
 }
 
