@@ -367,7 +367,10 @@ func main() {
 		cmd := &cobra.Command{Use: spec, Args: cobra.ExactArgs(len(strings.Fields(spec)) - 1), RunE: run}
 		switch cmd.Name() {
 		case "init", "uninstall":
-			cmd.Short = "Update StepPrint hooks in this project"
+			cmd.Short = "Add StepPrint hooks to this project"
+			if cmd.Name() == "uninstall" {
+				cmd.Short = "Remove StepPrint hooks from this project"
+			}
 			cmd.Flags().Bool("dry-run", false, "preview hook changes without writing")
 		case "cleanup":
 			cmd.Short = "Apply configured session age and size limits"
