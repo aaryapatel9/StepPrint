@@ -61,6 +61,42 @@ func TestEdit(t *testing.T) {
 	}
 }
 
+func TestRecordDetailTruncation(t *testing.T) {
+	const marker = " [truncated]"
+	const gap = "shell file effects untracked"
+	for _, tt := range []struct {
+		name, suffix, wantSuffix, wantGap string
+		asciiBytes                        int
+	}{
+		{"exact limit", "ర", "ర", gap, 4093},
+		{"ASCII over limit", "ab", "a" + marker, gap + " output truncated", 4095},
+		{"two-byte rune split", "é", marker, gap + " output truncated", 4095},
+		{"three-byte rune split", "ర", marker, gap + " output truncated", 4095},
+		{"four-byte rune split", "🙂", marker, gap + " output truncated", 4093},
+		{"rune ends at limit", "రx", "ర" + marker, gap + " output truncated", 4093},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			db, err := store.Open(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			prefix := strings.Repeat("a", tt.asciiBytes)
+			payload := `{"session_id":"demo","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"` + prefix + tt.suffix + `"}}`
+			if err := record(strings.NewReader(payload), db, config{}); err != nil {
+				t.Fatal(err)
+			}
+			event, err := db.Get(1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if event.Detail != prefix+tt.wantSuffix || event.Gap != tt.wantGap {
+				t.Errorf("detail suffix = %q, gap = %q; want %q, %q", strings.TrimPrefix(event.Detail, prefix), event.Gap, tt.wantSuffix, tt.wantGap)
+			}
+		})
+	}
+}
+
 func TestMissingCompletion(t *testing.T) {
 	shell := model.Event{ID: 1, Session: "s", Hook: "PreToolUse", Tool: "Bash", Detail: "apply_patch <<'PATCH' [patch omitted]"}
 	pre := model.Event{Session: "s", Hook: "PreToolUse", Tool: "apply_patch", CallID: "patch", Path: "one"}

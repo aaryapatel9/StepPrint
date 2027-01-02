@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/pmezard/go-difflib/difflib"
 	"github.com/spf13/cobra"
@@ -89,8 +90,13 @@ func record(input io.Reader, db *store.Store, c config) error {
 		for _, field := range []*string{&e.Detail, &e.Path, &e.Session, &e.Tool, &e.CallID, &e.Cwd, &e.Repo, &e.Branch, &e.Version, &e.Commit} {
 			*field = r.Mask(*field)
 		}
-		if len(e.Detail) > 4096 {
-			e.Detail = e.Detail[:4096] + " [truncated]"
+		const maxDetailBytes = 4096
+		if len(e.Detail) > maxDetailBytes {
+			end := maxDetailBytes
+			for !utf8.RuneStart(e.Detail[end]) {
+				end--
+			}
+			e.Detail = e.Detail[:end] + " [truncated]"
 			e.Gap = strings.TrimSpace(e.Gap + " output truncated")
 		}
 	}
