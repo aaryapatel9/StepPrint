@@ -1,13 +1,17 @@
-# StepPrint
+<div align="center">
+  <img src="docs/stepprint-logo.svg" alt="StepPrint" width="420">
 
-**See the steps behind the diff.** StepPrint is a local-first flight recorder for **Codex CLI** that captures tool calls and per-file snapshots in SQLite — so you can review intermediate edits even after Git loses them.
+  <p><strong>See the steps behind the diff.</strong> StepPrint is a local-first flight recorder for <strong>Codex CLI</strong> that captures tool calls and per-file snapshots in SQLite — so you can review intermediate edits even after Git loses them.</p>
 
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-[![Go 1.25+](https://img.shields.io/badge/Go-1.25+-00ADD8?logo=go&logoColor=white)](go.mod)
-[![Release](https://img.shields.io/github/v/release/aaryapatel9/StepPrint?include_prereleases&label=release)](https://github.com/aaryapatel9/StepPrint/releases)
-[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/aarya.patel)
+  <p>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue.svg" alt="License: Apache-2.0"></a>
+    <a href="go.mod"><img src="https://img.shields.io/badge/Go-1.25+-00ADD8?logo=go&amp;logoColor=white" alt="Go 1.25+"></a>
+    <a href="https://github.com/aaryapatel9/StepPrint/releases"><img src="https://img.shields.io/github/v/release/aaryapatel9/StepPrint?include_prereleases&amp;label=release" alt="Release"></a>
+    <a href="https://buymeacoffee.com/aarya.patel"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-FFDD00?logo=buymeacoffee&amp;logoColor=black" alt="Buy Me a Coffee"></a>
+  </p>
 
-[Demo walkthrough](https://github.com/aaryapatel9/StepPrint#run-the-demo-without-api-keys) · [Quickstart](#first-diff-in-a-disposable-project) · [Releases](https://github.com/aaryapatel9/StepPrint/releases) · [Contributing](#contributing) · [Discussions](https://github.com/aaryapatel9/StepPrint/discussions)
+  <p><a href="https://github.com/aaryapatel9/StepPrint#run-the-demo-without-api-keys">Demo walkthrough</a> · <a href="#first-diff-in-a-disposable-project">Quickstart</a> · <a href="https://github.com/aaryapatel9/StepPrint/releases">Releases</a> · <a href="#contributing">Contributing</a> · <a href="https://github.com/aaryapatel9/StepPrint/discussions">Discussions</a></p>
+</div>
 
 ---
 
