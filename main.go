@@ -284,11 +284,13 @@ func run(cmd *cobra.Command, args []string) (failure error) {
 			seen[e.Session] = true
 			continue
 		}
-		key := [2]string{e.CallID, e.Path}
-		if e.Hook == "PreToolUse" {
-			pending[key] = e.ID
-		} else if e.Hook == "PostToolUse" {
-			delete(pending, key)
+		if e.CallID != "" {
+			key := [2]string{e.CallID, e.Path}
+			if e.Hook == "PreToolUse" {
+				pending[key] = e.ID
+			} else if e.Hook == "PostToolUse" {
+				delete(pending, key)
+			}
 		}
 		fmt.Printf("%d %s %s %s %s %s %s %q\n", e.ID, e.Time, e.Session, e.Hook, e.Tool, e.Status, e.Path, e.Detail)
 		if e.Gap != "" {
@@ -297,7 +299,8 @@ func run(cmd *cobra.Command, args []string) (failure error) {
 	}
 	if cmd.Name() == "show" {
 		for i, e := range events {
-			if pending[[2]string{e.CallID, e.Path}] == e.ID {
+			// Without a call ID, the store cannot pair a start with any completion.
+			if e.Hook == "PreToolUse" && (e.CallID == "" || pending[[2]string{e.CallID, e.Path}] == e.ID) {
 				fmt.Println("  !", missingCompletion(events[i:]))
 			}
 		}
